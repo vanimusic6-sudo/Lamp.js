@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.41 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.42 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.41' &&
+    if(window.__capsuleOnlineVersion!=='0.30.42' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.41';
+window.__capsuleOnlineVersion='0.30.42';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -1681,12 +1681,12 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     while(idMemoryOrder.length>32)delete idMemory[idMemoryOrder.shift()];
   }
   function filmAutoLaunch(movie,onSeriesFallback) {
-    var reusedIds=reuseExternalIds(movie);
     if(!movie||isEpisodeMedia(movie))return false;
+    var reusedIds=reuseExternalIds(movie);
     var key=String(movie.imdb_id||movie.kinopoisk_id||movie.id||movie.title||'');
     var now=Date.now();
     if(capsuleFilmJob&&!capsuleFilmJob.closed&&key===capsuleFilmJob.key)return true;
-    if(lastFilmKey===key&&now-lastFilmTap<750)return true;
+    if(key&&lastFilmKey===key&&now-lastFilmTap<750&&capsuleFilmJob&&!capsuleFilmJob.closed)return true;
     lastFilmKey=key;lastFilmTap=now;
     if(capsuleFilmJob&&!capsuleFilmJob.closed)capsuleFilmJob.close();
     var job={id:++capsuleFilmSeq,key:key,closed:false,phase:'catalog',startedAt:Date.now(),resolveStartedAt:0,
@@ -1709,6 +1709,38 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       }catch(ignored){}
     }
     function alive(){return !job.closed&&capsuleFilmJob===job;}
+    // Progress follows completed work, not a continuously running timer.
+    var notice=null,arc=null,labelNode=null,percent=0,lastLabel='';
+    function filmProgress(value,label){
+      if(!alive())return;
+      value=Math.max(percent,Math.min(100,Math.round(value)));
+      if(value===percent&&label===lastLabel)return;
+      percent=value;lastLabel=label;job.report.progress=value;
+      try{
+        if(!notice){
+          if(typeof document==='undefined'||!document.body)return;
+          notice=document.createElement('div');
+          notice.setAttribute('role','status');
+          notice.setAttribute('aria-live','polite');
+          notice.style.cssText='position:fixed;right:2em;top:2em;z-index:100000;'+
+            'display:flex;align-items:center;gap:.75em;padding:.8em 1em;'+
+            'border-radius:1em;background:#22252b;color:#fff;pointer-events:none;'+
+            'max-width:calc(100% - 4em);box-sizing:border-box';
+          notice.innerHTML='<svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">'+
+            '<circle cx="21" cy="21" r="16" fill="none" stroke="#565a61" stroke-width="4"/>'+
+            '<circle cx="21" cy="21" r="16" fill="none" stroke="#e35a59" stroke-width="4" '+
+            'stroke-linecap="round" transform="rotate(-90 21 21)" stroke-dasharray="100.531 100.531" stroke-dashoffset="100.531"/>'+
+            '</svg><span></span>';
+          arc=notice.querySelector('circle:nth-child(2)');labelNode=notice.querySelector('span');
+          if(!window.matchMedia||!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+            arc.style.transition='stroke-dashoffset .22s ease-out,stroke .18s ease-out';
+          document.body.appendChild(notice);
+        }
+        arc.setAttribute('stroke-dashoffset',String(100.531*(1-value/100)));
+        arc.setAttribute('stroke',value<35?'#e35a59':value<75?'#efbe57':'#56c995');
+        labelNode.textContent=label+' · '+value+'%';
+      }catch(ignore){}
+    }
     function timer(fn,ms){
       var id=setTimeout(function(){if(alive())fn();},ms);
       job.timers.push(id);return id;
@@ -1718,6 +1750,9 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       job.closed=true;
       if(typeof clearTimeout==='function')job.timers.forEach(clearTimeout);
       job.net.forEach(function(net){try{net.clear();}catch(ignored){}});
+      job.net.length=0;job.timers.length=0;
+      if(notice&&notice.parentNode)notice.parentNode.removeChild(notice);
+      notice=arc=labelNode=null;
       if(capsuleFilmJob===job)capsuleFilmJob=null;
       try{Lampa.Loading.stop();}catch(ignored){}
     };
@@ -1733,7 +1768,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function request(url,mode,callback,retried,deadlineOverride) {
       if(!alive())return;
       url=filmSkazUrl(url);
-      if(mode!=='json'&&!csoSafeAutoTarget(url)){
+      if(!csoSafeAutoTarget(url)){
         callback(null);return;
       }
       // Never reuse lifeevents responses: their contents evolve while the
@@ -1746,6 +1781,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       job.report.httpRequests++;
       var net=new Network(),settled=false;
       job.net.push(net);
+      function releaseNet(){
+        var i=job.net.indexOf(net);
+        if(i>=0)job.net.splice(i,1);
+      }
       // Skaz performs a provider check for up to 10s. Signed folders and
       // first requests need cold-start headroom; this is not the 4s UI path.
       var syncCatalog=mode==='catalog'&&/life=false/.test(url),
@@ -1755,14 +1794,15 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             mode==='catalog'?6500:mode==='text'?5200:6500);
       var handle=timer(function(){
         if(settled)return;settled=true;
+        releaseNet();
         try{net.clear();}catch(e){}
-        callback(null);
+        try{callback(null);}catch(unexpected){showError('Skaz: ошибка источника');}
       },deadline);
       try {
         if(net.timeout)net.timeout(deadline-300);
         var done=function(response){
           if(settled||!alive())return;
-          settled=true;clearTimeout(handle);
+          settled=true;clearTimeout(handle);releaseNet();
           // RCH may arrive as a JSON object OR as text in a provider
           // menu request. Do not treat the latter as an empty HTML page.
           var challenge=readRchChallenge(response);
@@ -1801,7 +1841,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         net[method](signed?url:account(url),done,fail,false,options);
       }catch(error){
         if(!settled){
-          settled=true;clearTimeout(handle);
+          settled=true;clearTimeout(handle);releaseNet();
+          try{net.clear();}catch(ignore){}
           try{callback(null);}catch(unexpected){showError('Skaz: ошибка источника');}
         }else if(alive())showError('Skaz: не удалось обработать ответ');
       }
@@ -2008,6 +2049,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         data.__capsuleQuality=best.label;
       }
       job.report.status='selected';
+      filmProgress(100,'Фильм найден');
       job.report.elapsedMs=Date.now()-job.startedAt;
       job.report.resolveMs=job.resolveStartedAt?
         Date.now()-job.resolveStartedAt:0;
@@ -2034,6 +2076,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function resolveCandidates(onFailure){
       if(!alive()||job.phase==='resolve')return;
       job.phase='resolve';
+      filmProgress(70,'Проверяем качество и озвучку');
       var generation=job.resolveGeneration=(job.resolveGeneration||0)+1;
       function unsuccessful(reason){
         if(!alive()||job.resolveGeneration!==generation)return;
@@ -2056,18 +2099,20 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(!groups[id]){groups[id]=[];families.push(id);}
         groups[id].push(candidate);
       });
-      families.sort(function(a,b){
-        return filmSourceOrder().indexOf(a)-filmSourceOrder().indexOf(b);
-      });
+      var sourceOrder=filmSourceOrder();
+      families.sort(function(a,b){return sourceOrder.indexOf(a)-sourceOrder.indexOf(b);});
       families.forEach(function(id){
         groups[id].sort(filmCompareCandidates);
       });
-      var ranked=[],more=true;
-      while(more){
+      var ranked=[],more=true,rank=0;
+      while(more&&ranked.length<12){
         more=false;
         families.forEach(function(id){
-          if(groups[id].length){ranked.push(groups[id].shift());more=true;}
+          if(rank<groups[id].length&&ranked.length<12){
+            ranked.push(groups[id][rank]);more=true;
+          }
         });
+        rank++;
       }
       // Round-robin across three providers; resolving 90 signed variants
       // was the largest source of minute-long movie starts.
@@ -2084,6 +2129,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       function decide(){
         if(!alive()||decided||job.resolveGeneration!==generation)return;
         decided=true;
+        filmProgress(96,'Выбираем лучший вариант');
         var viable=job.resolved.filter(function(entry){
           return filmPlaybackAllowed(entry.provider,entry.file,entry.voice,entry.stream,true)&&
             filmLanguagePriority(entry.file,
@@ -2197,7 +2243,9 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                 job.report.qualityBySource[family]||0,
                 filmEffectiveQuality(chosen.file,stream).height);
             }else stat.rejected[reason]=(stat.rejected[reason]||0)+1;
-            pending--;finished++;nextBatch();
+            pending--;finished++;
+            if(!decided)filmProgress(70+24*finished/Math.max(1,limit),'Проверяем качество и озвучку');
+            nextBatch();
           }
           (function(candidate){
             var file=candidate.file;
@@ -2241,6 +2289,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         }))aliases.push(row);
       });
       job.phase='scan';
+      filmProgress(30,'Проверяем источники');
       job.scanStartedAt=Date.now();
       job.report.catalogMs=job.scanStartedAt-job.startedAt;
       job.report.status='scanning';
@@ -2266,6 +2315,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         // Only reconcile a film-tagged series if the actual film search failed.
         job.kindFallbackPending=true;
         job.report.status='checking_media_kind';
+        filmProgress(97,'Проверяем тип видео');
         detectSourceSeries(movie,function(foundSeries){
           if(!alive())return;
           job.kindFallbackPending=false;
@@ -2283,6 +2333,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(settledFamily[family]||!alive())return;
         settledFamily[family]=true;
         remaining--;
+        filmProgress(30+36*(order.length-remaining)/order.length,'Проверяем источники');
         if(remaining)return;
         job.report.status='comparing';
         if(!job.candidates.length)return openExtended();
@@ -2320,6 +2371,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       if(data&&data.accsdb)
         return showError('Skaz: требуется авторизация');
       var initial=extractProviders(data);
+      filmProgress(22,'Получаем список источников');
       function start(rows,route){
         if(!alive()||job.catalogDone)return;
         job.catalogDone=true;
@@ -2365,6 +2417,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       else if(cancel)job.net.push({clear:cancel});
     }
     try{Lampa.Loading.start(function(){job.close();});}catch(ignored){}
+    filmProgress(8,'Ищем фильм');
     function watchdog(){
       if(!alive())return;
       // Global fail-safe ends in the full original Skaz interface.
@@ -2382,6 +2435,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     // Alloha look unavailable even though the serial path worked.
     function startCatalog(){
       if(!alive())return;
+      filmProgress(16,'Получаем список источников');
       // Match the series async catalogue: wait only for selected families,
       // not every provider on the server. Keep a bounded legacy fallback.
       request(filmRequestParams(Defined.localhost+'lite/events?life=true',movie),
@@ -7803,7 +7857,53 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       // Playback rows are authoritative: render them NOW. TMDB/TVmaze
       // metadata is purely optional and must never block the first frame.
       var rowsByEpisode=Object.create(null),seasonRequested=items[0].season,
-          drawStarted=Date.now();
+          drawStarted=Date.now(),placeholderRows=Object.create(null),
+          playableNumbers=Object.create(null),placeholderPast=0;
+      items.forEach(function(item,index){
+        playableNumbers[Number(item.episode||index+1)]=true;
+      });
+      function addUnavailableEpisodes(metadata,append){
+        if(!isEpisodeMedia(object.movie)||params.similars)return;
+        var today=new Date(),dayStart=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());
+        (metadata||[]).forEach(function(episode){
+          var n=Number(episode&&episode.episode_number);
+          if(!Number.isInteger(n)||n<1||n>500||playableNumbers[n])return;
+          var date=String(episode.air_date||''),day=NaN;
+          if(/^\d{4}-\d{2}-\d{2}$/.test(date)){
+            var utc=Date.parse(date+'T00:00:00Z');
+            if(isFinite(utc)&&new Date(utc).toISOString().slice(0,10)===date)
+              day=Math.round((utc-dayStart)/86400000);
+          }
+          var upcoming=day>=0,existing=placeholderRows[n];
+          if(!existing&&!upcoming&&placeholderPast>=12)return;
+          var label=day>0?'Скоро выйдет · '+day+' дн.':
+            day===0?'Выходит сегодня':'Пока недоступно';
+          var title=String(episode.name||'Серия '+n).slice(0,200);
+          if(existing){
+            if(isFinite(day))existing.find('.online-prestige__quality').text(label);
+            if(!genericEpisodeName(title))existing.find('.online-prestige__title').text(title);
+            return;
+          }
+          if(!upcoming)placeholderPast++;
+          var html=Lampa.Template.get('lampac_prestige_full',{title:'',time:'',info:'',quality:''});
+          html.addClass('cso-unavailable-episode')
+            .attr('data-cso-episode',String(Number(seasonRequested)||1)+':'+n)
+            .attr('aria-disabled','true').css('opacity','0.5');
+          html.find('.online-prestige__title').text(title);
+          html.find('.online-prestige__quality').text(label);
+          // Static grey placeholder: no image download or timeline lookup.
+          var image=html.find('.online-prestige__img');
+          image.empty().addClass('cso-episode-art cso-poster-pending');
+          image.append($('<div class="online-prestige__episode-number"></div>').text(csoEpisodeNumberText(n)));
+          html.on('hover:focus',function(e){
+            var focused=e.currentTarget||e.target;
+            last=focused;lastFocusZone='episode';
+            lastFocusedEpisode=String(Number(seasonRequested)||1)+':'+n;
+            scheduleFocusScroll(focused);
+          });
+          placeholderRows[n]=html;append(html,n);
+        });
+      }
       function paintEpisodes(episodes){
         if(generation!==drawGeneration||drawRequestRevision!==requestRevision||
            drawBalancer!==balanser)return; // late source / season callback
@@ -8051,68 +8151,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           });
           stageRow(html);
         });
-        if (serial && episodes.length > items.length && !params.similars) {
-          // At most 12 nonplayable placeholders; huge TMDB seasons used to
-          // render 100+ inert cards and stutter on Android TV WebViews.
-          var left=episodes.slice(items.length,items.length+12);
-          left.forEach(function(episode) {
-            var info = [];
-            if (episode.vote_average) info.push(Lampa.Template.get('lampac_prestige_rate', {
-              rate: parseFloat(episode.vote_average + '').toFixed(1)
-            }, true));
-            if (episode.air_date) info.push(Lampa.Utils.parseTime(episode.air_date).full);
-            var air = new Date((episode.air_date + '').replace(/-/g, '/'));
-            var now = Date.now();
-            var day = Math.round((air.getTime() - now) / (24 * 60 * 60 * 1000));
-            var txt = Lampa.Lang.translate('full_episode_days_left') + ': ' + day;
-            var html = Lampa.Template.get('lampac_prestige_full', {
-              time: Lampa.Utils.secondsToTime((episode ? episode.runtime :
-                object.movie.runtime||0) * 60, true),
-              info: info.length ? info.map(function(i) {
-                return '<span>' + i + '</span>';
-              }).join('<span class="online-prestige-split">●</span>') : '',
-              title: episode.name,
-              quality: day > 0 ? txt : ''
-            });
-            var loader = html.find('.online-prestige__loader');
-            var image = html.find('.online-prestige__img');
-            var season = items[0] ? items[0].season : 1;
-            html.find('.online-prestige__timeline').append(Lampa.Timeline.render(Lampa.Timeline.view(Lampa.Utils.hash([season, episode.episode_number, object.movie.original_title].join('')))));
-            var img = html.find('img')[0];
-            var still=posterThumbUrl(episode.still_path);
-            image.addClass('cso-episode-art cso-poster-pending');
-            if(img&&(still||episodePoster())){
-              img.onload=function(){
-                csoArtworkSettled(img,image);
-                loader.remove();
-              };
-              img.onerror=function(){
-                if(usePosterThumb(img,image,img.currentSrc||img.src))
-                  return;
-                csoArtworkMissing(img,image);loader.remove();
-              };
-              img.loading='lazy';img.decoding='async';
-              if(still)scheduleThumbnail(img,still);
-              else if(!usePosterThumb(img,image))csoArtworkMissing(img,image);
-              images.push(img);
-            }else{
-              csoArtworkMissing(img,image);
-            }
-            image.append($('<div class="online-prestige__episode-number"></div>')
-              .text(csoEpisodeNumberText(episode.episode_number)));
-            loader.remove();
-            html.on('hover:focus', function(e) {
-              var focused=e.currentTarget||e.target;
-              last=focused;
-              lastFocusZone='episode';
-              lastFocusedEpisode=String(season)+':'+String(episode.episode_number);
-
-              scheduleFocusScroll(focused);
-            });
-            html.css('opacity', '0.5');
-            stageRow(html);
-          });
-        }
+        addUnavailableEpisodes(episodes,function(html){stageRow(html);});
         // One atomic DOM swap rather than a blank frame + progressive rows.
         var wholeList=document.createDocumentFragment();
         var lastWatched=_this8.watched();
@@ -8204,7 +8243,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 
           if (target_item) {
             setTimeout(function() {
-              var target_html = scroll.body().find('.online-prestige--full').eq(items.indexOf(target_item));
+              if(generation!==drawGeneration||drawRequestRevision!==requestRevision||drawBalancer!==balanser||_this8.__csoDead)return;
+               var target_html = scroll.body().find('.online-prestige--full').eq(items.indexOf(target_item));
               if (target_html.length) {
                 last = target_html[0];
                 scheduleFocusScroll(target_html[0]);
@@ -8215,13 +8255,16 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         }
       }
       // Only enumerate local episode metadata once per paint.
-      var localRows=localEpisodes(seasonRequested);
+      var localRows=mergeEpisodes(localEpisodes(seasonRequested),lampaLocalEpisodeRows(seasonRequested));
       paintEpisodes(localRows);
       // Metadata is optional. Native Lampa episode data needs no duplicate
       // external fetch, and title/poster changes should not interrupt D-pad
       // navigation while the user is actively scrolling.
       if(isEpisodeMedia(object.movie)){
-        var nativeReady=localRows.length>=items.length&&
+        var seasonMeta=(Array.isArray(object.movie.seasons)?object.movie.seasons:[])
+           .find(function(row){return row&&Number(row.season_number||row.number)===Number(seasonRequested);}),
+             declared=Number(seasonMeta&&seasonMeta.episode_count)||0;
+         var nativeReady=declared>0&&localRows.length>=declared&&localRows.length>=items.length&&
               localRows.every(function(row){
                 return row&&row.still_path&&
                   !genericEpisodeName(String(row.name||''));
@@ -8236,6 +8279,25 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
              drawBalancer!==balanser||_this8.__csoDead)return;
           var updateSeq=++metadataUpdateSeq,
               changed=[],lookup=Object.create(null);
+           if(seriesEndSpacer&&seriesEndSpacer.parentNode){
+             var added=false,holder=seriesEndSpacer.parentNode;
+             addUnavailableEpisodes(metadata,function(html,n){
+               var next=seriesEndSpacer;
+               Object.keys(placeholderRows).some(function(key){
+                 var node=placeholderRows[key][0];
+                 if(Number(key)>n&&node&&node.parentNode===holder){next=node;return true;}
+                 return false;
+               });
+               holder.insertBefore(html[0],next);added=true;
+             });
+             if(added){
+               lastEpisodeNode=seriesEndSpacer.previousElementSibling;seriesEndInset=-1;
+               try{
+                 if(Lampa.Controller.enabled().name==='content')
+                   Lampa.Controller.collectionSet(scroll.render(),files.render());
+               }catch(ignore){}
+             }
+           }
           (metadata||[]).forEach(function(row){
             if(row&&Number(row.episode_number)>0)
               lookup[Number(row.episode_number)]=row;
@@ -8681,7 +8743,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.41',
+      version: '0.30.42',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -9134,7 +9196,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.41
+ * Capsule Online for Lampa 0.30.42
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
