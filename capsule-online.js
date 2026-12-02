@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.50 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.51 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.50' &&
+    if(window.__capsuleOnlineVersion!=='0.30.51' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.50';
+window.__capsuleOnlineVersion='0.30.51';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -2125,6 +2125,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
            retried=true;
            csoAdaptiveNote('movie',chosenFamily,key,false,0);
            recovery.failed[chosenFamily]=true;recovery.attempts++;
+           window.__capsulePlaybackRecovery={media:'movie',source:chosenFamily,stage:'fatal_player_error',attempt:recovery.attempts};
+           if(Lampa.Noty&&Lampa.Noty.show)Lampa.Noty.show('Capsule: пробуем другой источник');
            setTimeout(function(){
              if(Lampa.Player.playdata()!==work)return;
              try{Lampa.Player.close();}catch(ignore){return;}
@@ -5925,6 +5927,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         });
         // Link signing can take longer than the incremental catalog check.
         if(network.timeout)network.timeout(14500);
+        if(!csoSafeAutoTarget(safeEpisodeUrl)||!skazCredentialTarget(filmSkazUrl(safeEpisodeUrl))){Lampa.Loading.stop();return call(false,{});}
         var signed=/(?:[?&](?:sig|signature|token|hash|hmac|expires|exp|auth)=)/i
           .test(safeEpisodeUrl);
         network["native"](signed?safeEpisodeUrl:account(safeEpisodeUrl), function(json) {
@@ -5937,6 +5940,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             }
 			if(json.rch){
 				if(waiting_rch) {
+                    window.__capsulePlaybackRecovery={media:isEpisodeMedia(object.movie)?'series':'movie',source:actualSource,stage:'rch_retry_failed'};
 					waiting_rch = false;
 					Lampa.Loading.stop();
 					call(false, {});
@@ -6315,6 +6319,57 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         }catch(error){settle([]);}
       });
     };
+    // Fatal internal-player errors must retry the same episode on a distinct
+    // provider, never jump to the next episode or reuse the failed URL.
+    this.attachEpisodeRecovery = function(play,file,details){
+      var owner=this,initialSource=details&&details.__csoActualSource||
+        file.__csoVerifiedSource||file.__csoSupplementSource||balanser;
+      if(!isEpisodeMedia(object.movie)||owner.__csoManualView||owner.__csoManualSource||
+          (owner.getChoice(balanser).voice_manual&&!owner.__csoAutoNativeVoice)||
+          !automaticSelectionEnabled()||!Lampa.Player.playdata||typeof Lampa.Player.close!=='function')return;
+      var alternatives=[file].concat(file.__csoEpisodeAlternatives||[]),failed=Object.create(null),busy=false,attempts=0,
+          activeSource=initialSource,revision=requestRevision,season=Number(file.season)||0,episode=Number(file.episode)||0;
+      function family(row){return row.__csoVerifiedSource||row.__csoSupplementSource||balanser;}
+      function current(work){return !owner.__csoDead&&revision===requestRevision&&Lampa.Player.playdata()===work;}
+      play.error=function(work){
+        if(busy||attempts>=2||!current(work)||!automaticSelectionEnabled())return;
+        busy=true;failed[activeSource]=true;
+        csoAdaptiveNote('series',activeSource,String(object.movie.id||object.movie.imdb_id||'')+'|'+season+'|'+episode,false,0);
+        window.__capsulePlaybackRecovery={media:'series',source:activeSource,stage:'fatal_player_error',season:season,episode:episode};
+        function next(){
+          if(!current(work)){busy=false;return;}
+          var candidate=alternatives.find(function(row){return row&&!failed[family(row)]&&seriesSourceEnabled(family(row));});
+          if(!candidate||attempts>=2){busy=false;window.__capsulePlaybackRecovery.stage='no_episode_reserve';return;}
+          var source=family(candidate);failed[source]=true;attempts++;
+          owner.resolveEpisodeFile(candidate,function(raw,response){
+            if(!current(work)){busy=false;return;}
+            var stream=filmNormalizeStream(raw,candidate);response=response||{};
+            if(!stream||!filmQualityMeetsMinimum(candidate.method==='play'?candidate:null,stream,true))return next();
+            var replacement=Object.assign({},work,{url:stream.url,quality:filmStreamQuality(candidate.method==='play'?candidate:null,stream)||{},
+              headers:response.headers||stream.headers||{},subtitles:stream.subtitles||[],segments:response.segments||candidate.segments||[],
+              subtitles_call:response.subtitles_call||stream.subtitles_call||'',voice_name:candidate.__csoExpectedVoice||candidate.voice_name||'',
+              hls_manifest_timeout:response.hls_manifest_timeout||stream.hls_manifest_timeout});
+            delete replacement.url_reserve;delete replacement.vast_url;delete replacement.vast_msg;
+            owner.orUrlReserve(replacement);
+            if(owner.setDefaultQuality(replacement)===false)return next();
+            delete replacement.url_reserve;activeSource=source;
+            window.__capsulePlaybackRecovery.stage='alternate_selected';window.__capsulePlaybackRecovery.replacement=source;
+            if(Lampa.Noty&&Lampa.Noty.show)Lampa.Noty.show('Capsule: резервный источник '+source);
+            setTimeout(function(){
+              if(!current(work)){busy=false;return;}
+              var list=Array.isArray(work.playlist)?work.playlist.slice():[replacement];
+              list=list.map(function(cell){return Number(cell.season)===season&&Number(cell.episode)===episode?replacement:cell;});
+              if(!list.includes(replacement))list.unshift(replacement);
+              delete replacement.playlist;
+              try{Lampa.Player.close();busy=false;Lampa.Player.play(replacement);Lampa.Player.playlist(list);}catch(ignore){busy=false;}
+            },0);
+          },false);
+        }
+        next();
+      };
+      // Avoid Lampa's built-in same-source URL reserve before our callback.
+      if(alternatives.some(function(row){return family(row)!==activeSource;}))delete play.url_reserve;
+    };
     this.display = function(videos) {
       var _this5 = this;
       var chosenVoice=this.getChoice(balanser).voice_name||'';
@@ -6365,6 +6420,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                 return;
               }
               if (item.season) {
+                if(!externalPlaylist)_this5.attachEpisodeRecovery(first,item,json_call);
                 videos.forEach(function(elem) {
                   var cell = _this5.toPlayElement(elem);
                   if (elem == item) {
@@ -6375,6 +6431,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                     cell.__capsuleQuality=first.__capsuleQuality;
                     cell.headers=first.headers;
                     cell.voice_name=first.voice_name;
+                    cell.error=first.error;
                   } else {
                     if (elem.method == 'call'||(elem.__csoEpisodeAlternatives||[]).length) {
                       if (externalPlaylist) {
@@ -6400,16 +6457,16 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                               if(_this5.setDefaultQuality(cell)===false){
                                 cell.url='';
                                 Lampa.Noty.show('Skaz: серия недоступна от '+filmMinimumQuality()+'p');
-                              }else elem.mark();
+                              }else {
+                                 _this5.attachEpisodeRecovery(cell,elem,stream_json);
+                                 elem.mark();
+                               }
                             } else {
                               cell.url = '';
                               Lampa.Noty.show(Lampa.Lang.translate('lampac_nolink'));
                             }
                             call();
-                          }, function() {
-                            cell.url = '';
-                            call();
-                          });
+                          }, false);
                         };
                       }
                     } else {
@@ -6463,7 +6520,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                 _this5.prepareExternalPlaylist(playlist,launch);
               else launch(playlist);
             } else Lampa.Noty.show(Lampa.Lang.translate('lampac_nolink'));
-          }, true);
+          }, false);
         },
         onContextMenu: function onContextMenu(item, html, data, call) {
           _this5.getFileUrl(item, function(stream) {
@@ -9224,7 +9281,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.50',
+      version: '0.30.51',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -9677,7 +9734,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.50
+ * Capsule Online for Lampa 0.30.51
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
@@ -10609,6 +10666,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
               comparison.requested.map(function(key){
                 return key+' '+(comparison.accepted[key]||0)+'/'+(comparison.rows[key]||0);
               }).join(' · ')});
+            var recovery=root.__capsulePlaybackRecovery;
+            if(recovery)result.push({title:'Восстановление: '+String(recovery.source||'?')+' · '+String(recovery.stage||'?')+(recovery.replacement?' → '+recovery.replacement:'')});
             var winner=root.__capsuleEpisodeWinner;
             if(winner)result.push({title:'Выбранный поток: '+winner.source+' · '+
               (winner.height?winner.height+'p':'качество неизвестно')+
