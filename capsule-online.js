@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.51 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.52 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.51' &&
+    if(window.__capsuleOnlineVersion!=='0.30.52' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.51';
+window.__capsuleOnlineVersion='0.30.52';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -1443,7 +1443,35 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     // alternately name the field quality or qualitys; older preview maps
     // must not hide a 1080p option under either name.
     var signed=filmStreamQuality(stream,details);
-    return signed||(details&&details.__csoComparedStream?null:filmStreamQuality(file,null));
+    return signed||(file&&file.method==='play'&&!(details&&details.__csoComparedStream)?filmStreamQuality(file,null):null);
+  }
+  // A HEAD check can disprove a link, not prove that video decodes.
+  // No body download, no credentials, no redirect following. CORS,
+  // unsupported HEAD and transport timeouts are deliberately inconclusive.
+  function csoCheckMediaUrl(url,headers,callback){
+    var done=false,timer=null,controller=null,target;
+    function finish(result,status){
+      if(done)return;done=true;clearTimeout(timer);
+      if(controller)try{controller.abort();}catch(ignore){}
+      callback(result,status||0);
+    }
+    try{
+      if(typeof fetch!=='function'||typeof AbortController!=='function'||
+          !csoSafeAutoTarget(url)||typeof URL!=='function')return finish('unknown');
+      target=new URL(String(url).split(' or ')[0].trim());
+      if(target.username||target.password||!/^https?:$/.test(target.protocol)||
+          !/^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*$/i.test(target.hostname)||
+          (headers&&Object.keys(headers).length))return finish('unknown');
+      controller=new AbortController();
+      timer=setTimeout(function(){finish('unknown');},1200);
+      fetch(target.href,{method:'HEAD',credentials:'omit',redirect:'error',
+        cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal}).then(function(response){
+        if(response.status===404||response.status===410||response.status===451)
+          return finish('broken',response.status);
+        if(response.status>=200&&response.status<300)return finish('reachable',response.status);
+        finish('unknown',response.status);
+      },function(){finish('unknown');});
+    }catch(ignore){finish('unknown');}
   }
   function filmDeclaredQuality(row){
     // Some providers expose 2160p in info / description rather than
@@ -2175,7 +2203,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       // The initial 720p link can hide 4K in its resolved quality map.
       // Resolve bounded candidates from all selected providers BEFORE ranking by resolution.
       var valid=job.candidates.filter(function(candidate){
-        return filmCandidateScore(candidate)>-1000&&!job.signedTried[automaticProviderFamily(candidate.provider)+'|'+candidate.file.url];
+        return !recovery.failed[automaticProviderFamily(candidate.provider)]&&filmCandidateScore(candidate)>-1000&&!job.signedTried[automaticProviderFamily(candidate.provider)+'|'+candidate.file.url];
       });
       if(!valid.length&&!job.resolved.length)return unsuccessful('Skaz: выбранная озвучка или фильм не найдены');
       // Fair signing: 48 Rezka mirrors must not displace Alloha's 4K.
@@ -2226,6 +2254,38 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             filmLanguagePriority(entry.file,
               entry.voice||entry.file.voice_name||entry.file.text,entry.stream)>=0;
         });
+        function validateSelected(candidates){
+          var tested=Object.create(null),index=0;
+          function next(){
+            if(!alive()||job.resolveGeneration!==generation)return;
+            var choice=null,family='';
+            while(index<candidates.length){
+              var item=candidates[index++],id=automaticProviderFamily(item.provider);
+              if(!tested[id]&&!recovery.failed[id]){choice=item;family=id;break;}
+            }
+            if(!choice)return unsuccessful('Skaz: ссылки источников недоступны');
+            tested[family]=true;
+            var quality=filmQualityChoice(filmStreamQuality(choice.file,choice.stream)),
+                url=quality?quality.url:choice.stream.url;
+            csoCheckMediaUrl(url,choice.stream.headers||{},function(result,status){
+              if(!alive()||job.resolveGeneration!==generation)return;
+              job.report.linkProbe={source:family,result:result,status:status};
+              if(result==='broken'){
+                recovery.failed[family]=true;
+                csoAdaptiveNote('movie',family,key,false,0);
+                job.resolved=job.resolved.filter(function(row){
+                  return automaticProviderFamily(row.provider)!==family;
+                });
+                job.candidates=job.candidates.filter(function(row){
+                  return automaticProviderFamily(row.provider)!==family;
+                });
+                return next();
+              }
+              return playVerified(choice);
+            });
+          }
+          next();
+        }
         function selectWithReference(reference){
           if(!alive()||job.resolveGeneration!==generation)return;
           var candidates=chooseVerifiedRuntime(viable,reference);
@@ -2265,7 +2325,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                job.report.adaptiveReplacement=qualified.family;
              job.reserveQualified=!!qualified;
              if(job.onViable&&job.onViable(candidates[0]))return;
-             return playVerified(candidates[0]);
+             return validateSelected(candidates);
            }
           if(viable.length)return unsuccessful(
             'Skaz: длительности версий расходятся — фильм не запускаем наугад');
@@ -5713,28 +5773,50 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     this.getFileUrl = function(file, call, waiting_rch) {
       var owner=this,revision=requestRevision,source=balanser,
           alternatives=file&&file.__csoEpisodeAlternatives;
-      if(!Array.isArray(alternatives)||!alternatives.length||
-          !isEpisodeMedia(object.movie)||owner.__csoManualView||
+      if(!file||!isEpisodeMedia(object.movie)||owner.__csoManualView||
           owner.__csoManualSource||(owner.getChoice(balanser).voice_manual&&!owner.__csoAutoNativeVoice))
         return owner.resolveEpisodeFile(file,call,waiting_rch);
-      var candidates=[file].concat(alternatives.slice().sort(function(a,b){
+      var candidates=[file].concat((Array.isArray(alternatives)?alternatives:[]).slice().sort(function(a,b){
         return Number(b.__csoVerifiedSource==='filmix')-Number(a.__csoVerifiedSource==='filmix');
-      }).slice(0,2)),index=0,best=null;
+      }).slice(0,2)),index=0,best=null,verified=[],failed=Object.create(null),completed=false;
       function stale(){
         return owner.__csoDead||revision!==requestRevision||source!==balanser;
       }
       function finish(){
-        if(stale()||!best)return call(false,{});
+        if(completed)return;
+        if(stale()){completed=true;return call(false,{});}
+        verified.sort(function(a,b){return better(a,b)?-1:better(b,a)?1:0;});
+        best=verified.find(function(entry){
+          var family=entry.candidate.__csoVerifiedSource||entry.candidate.__csoSupplementSource||source;
+          return !failed[family];
+        });
+        if(!best){
+          if(index<candidates.length)return attempt();
+          completed=true;return call(false,{});
+        }
+        var family=best.candidate.__csoVerifiedSource||best.candidate.__csoSupplementSource||source,
+            selected=filmQualityChoice(best.map),url=selected?selected.url:best.stream.url;
+        csoCheckMediaUrl(url,best.details&&best.details.headers||best.stream.headers||{},function(result,status){
+          if(completed)return;
+          if(stale()){completed=true;return call(false,{});}
+          window.__capsulePlaybackRecovery={media:'series',source:family,stage:'link_'+result,status:status};
+          if(result==='broken'){
+            failed[family]=true;
+            csoAdaptiveNote('series',family,String(object.movie.id||object.movie.imdb_id||'')+'|'+file.season+'|'+file.episode,false,0);
+            return finish();
+          }
+          completed=true;
         var details=Object.assign({},best.details||{},{
           __csoComparedStream:true,__csoActualVoice:best.voice,
           __csoActualSource:best.candidate.__csoVerifiedSource||
             best.candidate.__csoSupplementSource||source,
-          quality:best.map||{}
+          quality:best.map||{},__csoActualHeight:best.height
         });
         window.__capsuleEpisodeWinner={
           source:details.__csoActualSource,height:best.height,
           candidates:index,season:Number(file.season)||0,episode:Number(file.episode)||0};
         return call(best.stream,details);
+        });
       }
       function better(a,b){
         if(!b)return true;
@@ -5746,9 +5828,11 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(stale())return call(false,{});
         if(index>=candidates.length)return finish();
         var candidate=candidates[index++],settled=false;
+        if(failed[candidate.__csoVerifiedSource||candidate.__csoSupplementSource||source])return attempt();
         owner.resolveEpisodeFile(candidate,function(stream,details){
           if(settled)return;settled=true;
           if(stale())return call(false,{});
+          stream=filmNormalizeStream(stream,candidate);
           if(stream&&filmValidUrl(String(stream.url||'').split(' or ')[0],false)){
             var map=filmStreamQuality(stream,details),
                 actual=filmQualityChoice(map),
@@ -5761,10 +5845,11 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                  height>=filmMinimumQuality()&&height<=filmQualityCeiling())){
               var found={candidate:candidate,stream:stream,details:details,
                 map:map,height:height,language:language,voice:voice,rank:rank};
-              if(better(found,best))best=found;
+              verified.push(found);
+               if(better(found,best))best=found;
             }
           }
-          if(best&&best.height>=filmQualityCeiling())return finish();
+          if(best&&!failed[best.candidate.__csoVerifiedSource||best.candidate.__csoSupplementSource||source]&&best.height>=filmQualityCeiling())return finish();
           if(best&&index>=2)return finish();
           attempt();
         },waiting_rch);
@@ -6403,6 +6488,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
               if(json_call.__csoActualVoice)first.voice_name=json_call.__csoActualVoice;
               first.headers = json_call.headers || json.headers;
               first.quality = csoResolvedStreamQuality(item,json,json_call);
+              first.quality_label=json_call.__csoActualHeight?String(json_call.__csoActualHeight)+'p':filmDeclaredQuality(json).label;
 			  first.segments = json_call.segments || item.segments;
               first.hls_manifest_timeout = json_call.hls_manifest_timeout || json.hls_manifest_timeout;
               first.subtitles = json.subtitles;
@@ -9281,7 +9367,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.51',
+      version: '0.30.52',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -9734,7 +9820,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.51
+ * Capsule Online for Lampa 0.30.52
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
