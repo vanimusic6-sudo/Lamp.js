@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.46 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.47 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.46' &&
+    if(window.__capsuleOnlineVersion!=='0.30.47' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.46';
+window.__capsuleOnlineVersion='0.30.47';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -4255,6 +4255,12 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           }
           function seasonCompare(a,b,n){
             var x=routePriority(a,n),y=routePriority(b,n);
+             if(x[0]!==y[0])return y[0]-x[0];
+             var ah=Number(a.seasons[n].declaredHeight)||0,
+                 bh=Number(b.seasons[n].declaredHeight)||0,
+                 ceiling=filmQualityCeiling();
+             if(ah&&bh&&Math.min(ah,ceiling)!==Math.min(bh,ceiling))
+               return Math.min(bh,ceiling)-Math.min(ah,ceiling);
             for(var i=0;i<x.length;i++)if(x[i]!==y[i])return y[i]-x[i];
             return order.indexOf(a.source)-order.indexOf(b.source)||
               voiceKey(a.voice).localeCompare(voiceKey(b.voice));
@@ -4290,15 +4296,17 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           // The selected catalog provider must match this playback plan.
           var maxSourceScore=Math.max.apply(Math,Object.keys(scores).map(
             function(k){return Number(scores[k])||0;}));
-          scores[best.source]=maxSourceScore+1;
-          owner.__csoGapPlan={source:best.source,seasons:alternatives,
+          var chosenSeason=verifiedIndex.find(function(row){return row.number===1;})||verifiedIndex[0],
+               catalogSource=chosenSeason&&chosenSeason.source||best.source;
+           scores[catalogSource]=maxSourceScore+1;
+          owner.__csoGapPlan={source:catalogSource,seasons:alternatives,
             routes:routes,index:verifiedIndex,primaryVoice:best.voice,
-            episodes:Object.create(null),root:best.root,
+            episodes:Object.create(null),root:catalogSource===best.source?best.root:sources[catalogSource].url,
             // A complete direct Alloha catalog is stronger evidence than
             // a high-ranked but incomplete voice menu.
-            preserveRoot:!best.route.length&&!!best.seasons[1]&&
+            preserveRoot:catalogSource===best.source&&!best.route.length&&!!best.seasons[1]&&
               verifiedIndex.every(function(v){return v.isPrimary;})};
-          diag.selected=best.source;
+          diag.selected=catalogSource;
           diag.verifiedSeasons=best.nums.length;
           diag.earliestSeason=best.nums[0];
           diag.verifiedVariants=variants.length;
@@ -5557,6 +5565,9 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             best.candidate.__csoSupplementSource||source,
           quality:best.map||{}
         });
+        window.__capsuleEpisodeWinner={
+          source:details.__csoActualSource,height:best.height,
+          candidates:index,season:Number(file.season)||0,episode:Number(file.episode)||0};
         return call(best.stream,details);
       }
       function better(a,b){
@@ -5977,6 +5988,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(seen[r.source])return false;
         seen[r.source]=true;return true;
       }).slice(0,2);
+      var scan=window.__capsuleSeriesLastScan;
+      if(scan)scan.episodeComparison={season:season,requested:routes.map(function(r){return r.source;}),rows:Object.create(null),accepted:Object.create(null)};
       if(!routes.length)return this.display(original);
       var remaining=routes.length,results=new Array(routes.length);
       function numberOf(row){
@@ -6003,6 +6016,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         });
         results.forEach(function(rows,idx){
           var route=routes[idx];
+          if(scan)scan.episodeComparison.rows[route.source]=(rows||[]).length;
           (rows||[]).forEach(function(row){
             var n=numberOf(row),rowSeason=Number(row.season||row.season_number||0),
                 label=csoSeriesTrackLabel(row),voiceName=route.voice||label;
@@ -6011,6 +6025,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                 !csoSeriesEpisodeRouteMatches(row,{number:season,source:route.source,voiceId:route.voiceId})||
                 !filmPlaybackAllowed({balanser:route.source},row,voiceName,
                   row,row.method==='play',false))return;
+            if(scan)scan.episodeComparison.accepted[route.source]=(scan.episodeComparison.accepted[route.source]||0)+1;
             var candidate=Object.assign({},row,{
               season:season,episode:n,__csoSupplementSource:route.source,
               __csoVerifiedSource:route.source,__csoExpectedVoice:voiceName,
@@ -6045,7 +6060,47 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         owner.display(merged);
       }
       routes.forEach(function(route,index){
-        var done=false,req=new Network(),timer=setTimeout(function(){settle([]);},2400);
+        var done=false,req=new Network(),timer=setTimeout(function(){settle([]);},2400),
+            followed=false;
+        function read(url){
+          var cached=responseRead('series_html',scopedSeriesMenuKey(url));
+          if(typeof cached==='string')return parse(cached);
+          if(req.timeout)req.timeout(2200);
+          req.native(account(url),parse,function(){settle([]);},false,
+            {dataType:'text',headers:skazAuthHeaders(url)});
+        }
+        function parse(html){
+          if(done)return;
+          if(typeof html!=='string'||html.length>4*1024*1024)return settle([]);
+          var parsed=owner.parseProviderRows(html,route.url),
+              rows=parsed.items||[],buttons=parsed.buttons||[],
+              active=buttons.find(function(b){return b.active&&
+                filmVoiceIdentityKnown(b.voice_name||b.text||'');});
+          if(route.nativeUnverified&&active){
+            var name=String(active.voice_name||active.text||'').trim();
+            if(name&&!filmVoiceBlocked(name)&&languageAccepted(active,name))
+              route.voice=name;
+          }
+          if(rows.some(playable)||followed||route.source!=='filmix')return settle(rows);
+          var choices=buttons.concat(rows).filter(function(b){
+            var name=String(b.voice_name||b.text||'').trim(),url=filmSkazUrl(b.url);
+            return b.method==='link'&&url!==filmSkazUrl(route.url)&&
+              skazCredentialTarget(url)&&csoSafeAutoTarget(url)&&
+              !filmVoiceBlocked(name)&&
+              (filmQualityHeight(name)>0||filmVoiceIdentityKnown(name))&&
+              languageAccepted(b,name);
+          }).sort(function(a,b){
+            return filmQualityHeight(b.text)-filmQualityHeight(a.text)||
+              filmVoiceRankAtSource('filmix',b.voice_name||b.text)-
+              filmVoiceRankAtSource('filmix',a.voice_name||a.text);
+          });
+          if(!choices.length)return settle(rows);
+          var next=choices[0],name=String(next.voice_name||next.text||'');
+          if(!filmQualityHeight(name))route.voice=name;
+          else route.declaredHeight=filmQualityHeight(name);
+          followed=true;route.url=filmSkazUrl(next.url);
+          try{read(route.url);}catch(error){settle([]);}
+        }
         function settle(rows){
           if(done)return;done=true;clearTimeout(timer);
           try{req.clear();}catch(ignore){}
@@ -6053,13 +6108,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           if(--remaining===0)finish();
         }
         try{
-          if(req.timeout)req.timeout(2200);
-          req.native(account(route.url),function(html){
-            if(typeof html!=='string'||html.length>4*1024*1024)return settle([]);
-            var parsed=owner.parseProviderRows(html,route.url);
-            settle(parsed.items||[]);
-          },function(){settle([]);},false,
-          {dataType:'text',headers:skazAuthHeaders(route.url)});
+          read(route.url);
         }catch(error){settle([]);}
       });
     };
@@ -8972,7 +9021,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.46',
+      version: '0.30.47',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -9425,7 +9474,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.46
+ * Capsule Online for Lampa 0.30.47
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
@@ -10352,6 +10401,15 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
               (Number(report.filmixQualityFound)||0)+' найдено · '+
               (Number(report.filmixQualityChecked)||0)+' проверено · '+
               (Number(report.filmixQualityFailed)||0)+' ошибок'});
+            var comparison=report.episodeComparison;
+            if(comparison)result.push({title:'Сравнение серий S'+comparison.season+': '+
+              comparison.requested.map(function(key){
+                return key+' '+(comparison.accepted[key]||0)+'/'+(comparison.rows[key]||0);
+              }).join(' · ')});
+            var winner=root.__capsuleEpisodeWinner;
+            if(winner)result.push({title:'Выбранный поток: '+winner.source+' · '+
+              (winner.height?winner.height+'p':'качество неизвестно')+
+              ' · S'+winner.season+'E'+winner.episode+' · проверено '+winner.candidates});
             var timing=root.__capsuleLastServerTiming;
             if(timing)result.push({title:'Ответ сервера каталога: '+
               ((Number(timing.firstCatalogMs)||0)/1000).toFixed(2)+
