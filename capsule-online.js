@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.49 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.50 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.49' &&
+    if(window.__capsuleOnlineVersion!=='0.30.50' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.49';
+window.__capsuleOnlineVersion='0.30.50';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -627,6 +627,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       if(family!=='alloha')return;
       state.failures=state.failures.filter(function(row){return time-row.time<10*60*1000&&row.key!==key;});
       state.failures.push({key:key,time:time});
+      if(state.failures.length>32)state.failures.shift();
       if(state.failures.length>=2)state.until=time+20*60*1000;
     }
     function csoAdaptivePromote(mode,family,height,now){
@@ -667,7 +668,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function seriesAutoOrder(){
       var order=csoAdaptiveOrder('series');
       if(csoAdaptiveBlocked('series')&&order.length<3&&csoAdaptiveTrial&&
-          filmSourceEnabled(csoAdaptiveTrial))order.push(csoAdaptiveTrial);
+          filmSourceEnabled(csoAdaptiveTrial)&&!(csoAdaptive.series.failed[csoAdaptiveTrial]>Date.now()))order.push(csoAdaptiveTrial);
       return order;
     }
     // Skaz publishes its source list in stages. The first lite/events response
@@ -682,7 +683,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       return family==='rezka'?'hdrezka':family;
     }
     function providerCoverage(rows,serial){
-      var expected=(serial?SERIES_PRIMARY:filmSourceOrder()).filter(function(key){
+      var expected=(serial?csoAdaptiveOrder('series'):filmSourceOrder()).filter(function(key){
         return filmSourceEnabled({balanser:key});
       }),found=Object.create(null);
       (Array.isArray(rows)?rows:[]).forEach(function(row){
@@ -726,7 +727,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
               attempts:attempts,elapsed:Date.now()-start,
               found:coverage.found,missing:coverage.missing,
               complete:coverage.complete};
-        var desired=serial?SERIES_PRIMARY:filmSourceOrder();
+        var desired=serial?csoAdaptiveOrder('series'):filmSourceOrder();
         var positive=desired.filter(function(key){
           return merged.some(function(row){
             return row&&automaticProviderFamily(row)===key&&
@@ -784,14 +785,19 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             // show:false) as soon as its check completes. There is no
             // "pending" array in the official lifeevents JSON. Stop
             // waiting for irrelevant providers once ours have settled.
-            if(data.ready===false&&providerCoverage(merged,serial).complete)
+            var mode=serial?'series':'movie',desiredNow=csoAdaptiveOrder(mode),
+                excluded=Object.create(null);
+            (serial?SERIES_PRIMARY:['alloha','hdrezka',filmThirdSource()]).forEach(function(k){excluded[k]=true;});
+            var needReserve=csoAdaptiveBlocked(mode)&&desiredNow.length<3&&
+              !csoReserveRows(merged,mode,excluded).length;
+            if(data.ready===false&&!needReserve&&providerCoverage(merged,serial).complete)
               return finish('target_settled');
             // The unrelated Skaz plugins may remain pending in the backend.
             // Return once none of OUR three providers is pending.
             if(hasReady&&pendingKnown&&data.ready===false&&
                 (Array.isArray(data.online)&&data.online.length||tasks>0)){
-              var desired=serial?SERIES_PRIMARY:filmSourceOrder();
-              if(!pending.some(function(key){
+              var desired=serial?csoAdaptiveOrder('series'):filmSourceOrder();
+              if(!needReserve&&!pending.some(function(key){
                 var family=automaticProviderFamily({balanser:key});
                 return desired.indexOf(family)>=0;
               }))return finish('target_ready');
@@ -803,7 +809,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             // The authoritative server ready flag is the only modern
             // completion signal. A full URL list can still contain pending
             // aliases, cold providers and unverified translations.
-            if(!hasReady&&providerCoverage(merged,serial).complete)
+            if(!hasReady&&!needReserve&&providerCoverage(merged,serial).complete)
               return finish('legacy_complete');
           }
           var elapsed=Date.now()-start;
@@ -830,7 +836,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     }
     function seriesSourceEnabled(row){
       var family=automaticProviderFamily(typeof row==='string'?{balanser:row}:row);
-      return (SERIES_FAMILIES.indexOf(family)>=0||seriesAutoOrder().indexOf(family)>=0||family===csoAdaptiveTrial)&&filmSourceEnabled({balanser:family});
+      return (SERIES_FAMILIES.indexOf(family)>=0||seriesAutoOrder().indexOf(family)>=0||!!family&&(family===csoAdaptiveTrial||family===csoAdaptive.series.promoted))&&filmSourceEnabled({balanser:family});
     }
     function movieSourceEnabled(row){
       var family=automaticProviderFamily(typeof row==='string'?{balanser:row}:row);
@@ -2208,8 +2214,11 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(!alive()||decided||job.resolveGeneration!==generation)return;
         decided=true;
         filmProgress(96);
-        var allohaStat=job.report.resolvedBySource.alloha;
-        if(allohaStat&&allohaStat.checked&&!allohaStat.passed&&allohaStat.rejected['нет ссылки'])csoAdaptiveNote('movie','alloha',key,false,0);
+        Object.keys(job.report.resolvedBySource).forEach(function(family){
+          var stat=job.report.resolvedBySource[family];
+          if(stat.checked&&!stat.passed&&stat.rejected['нет ссылки'])
+            csoAdaptiveNote('movie',family,key,false,0);
+        });
         var viable=job.resolved.filter(function(entry){
           return filmPlaybackAllowed(entry.provider,entry.file,entry.voice,entry.stream,true)&&
             filmLanguagePriority(entry.file,
@@ -2242,11 +2251,17 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           job.report.comparisonBySource=summary;
           candidates.sort(filmCompareCandidates);
           if(candidates.length){
+             var qualified=null;
              candidates.forEach(function(item){
                var family=automaticProviderFamily(item.provider),height=filmEffectiveQuality(item.file,item.stream).height;
                csoAdaptiveNote('movie',family,key,true,height);
-               if(job.reserveFamilies&&job.reserveFamilies[family])csoAdaptivePromote('movie',family,height);
+               if(!qualified&&job.reserveFamilies&&job.reserveFamilies[family]&&
+                   height>=Math.max(720,filmMinimumQuality())&&height<=filmQualityCeiling())
+                 qualified={family:family,height:height};
              });
+             if(qualified&&csoAdaptivePromote('movie',qualified.family,qualified.height))
+               job.report.adaptiveReplacement=qualified.family;
+             job.reserveQualified=!!qualified;
              if(job.onViable&&job.onViable(candidates[0]))return;
              return playVerified(candidates[0]);
            }
@@ -2310,7 +2325,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             var reason='';
             if(!stream||!filmValidUrl(stream.url,false))reason='нет ссылки';
             else if(!filmItemAllowed(movie,stream))reason='не тот фильм';
-            else if(!filmQualityMeetsMinimum(item.file,stream,true))
+            else if(!filmQualityMeetsMinimum(item.file.method==='play'?item.file:null,stream,true))
               reason='ограничение качества';
             else if(!filmPlaybackAllowed(item.provider,item.file,item.voice,stream,true))
               reason='запрет озвучки';
@@ -2480,8 +2495,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         return true;
       }
       job.onViable=function(){
-        return !reserveCount&&csoAdaptiveBlocked('movie')&&
-          !order.some(function(k){return base.indexOf(k)<0;})&&tryReserve();
+        return !job.reserveQualified&&csoAdaptiveBlocked('movie')&&tryReserve();
       };
       if(csoAdaptiveBlocked('movie')&&order.length<3){
         var first=reserve();
@@ -2666,6 +2680,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     });
   }
   function component(object) {
+    if(isEpisodeMedia(object.movie)&&!object.cso_manual_screen)csoAdaptiveTrial='';
     var network = new Network();
     // Native Lampa mask fades the last 8% of the visible scroll area.
     // The episode list has no end spacer, so avoid fading its final row.
@@ -3424,8 +3439,12 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       if(series&&!manual&&csoAdaptiveBlocked('series')&&csoAdaptiveOrder('series').length<3){
         var excluded=Object.create(null);
         SERIES_PRIMARY.forEach(function(key){excluded[key]=true;});
-        var trial=csoReserveRows(rows,'series',excluded)[0];
-        if(trial)csoAdaptiveTrial=automaticProviderFamily(trial);
+        var choices=csoReserveRows(rows,'series',excluded);
+        if(!csoAdaptiveTrial||csoAdaptive.series.failed[csoAdaptiveTrial]>Date.now()||
+            !sourceCatalog[csoAdaptiveTrial]&&!choices.some(function(row){return automaticProviderFamily(row)===csoAdaptiveTrial;})){
+          var trial=choices[0];
+          if(trial)csoAdaptiveTrial=automaticProviderFamily(trial);
+        }
       }
       (Array.isArray(rows)?rows:[]).forEach(function(row){
         if(!row||!eligibleProvider(row))return;
@@ -5911,6 +5930,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         network["native"](signed?safeEpisodeUrl:account(safeEpisodeUrl), function(json) {
             if(!json||typeof json!=='object'){
               if(dubCheck)dubCheck.result='bad_server_response';
+              if(isEpisodeMedia(object.movie)&&!_this.__csoManualView&&!_this.__csoManualSource)
+                csoAdaptiveNote('series',actualSource,String(object.movie.id||object.movie.imdb_id||'')+'|'+file.season+'|'+file.episode,false,0);
               Lampa.Loading.stop();
               return call(false,{});
             }
@@ -9203,7 +9224,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.49',
+      version: '0.30.50',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -9656,7 +9677,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.49
+ * Capsule Online for Lampa 0.30.50
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
