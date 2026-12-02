@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.52 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.53 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.52' &&
+    if(window.__capsuleOnlineVersion!=='0.30.53' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.52';
+window.__capsuleOnlineVersion='0.30.53';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -3946,6 +3946,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       owner.__csoSeriesSourceScores=scores;
       owner.__csoGapPlan=null;
       owner.__csoNativeFilmixRoutes=Object.create(null);
+      owner.__csoNativeSeriesRoutes=Object.create(null);
       owner.__csoNativeSeasonSource='';
       var diag={strategy:'verified-index-0289',compared:primary.slice(),
         requests:0,voicesFound:0,verifiedVariants:0,timeout:false,
@@ -4538,6 +4539,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         closed=true;clearTimeout(rateTimer);
         requests.forEach(function(net){try{net.clear();}catch(ignore){}});
         plan();
+        owner.__csoNativeSeriesRoutes=nativeRootRoutes;
         owner.__csoNativeFilmixRoutes=nativeRootRoutes.filmix||Object.create(null);
          variants.filter(function(v){return v.source==='filmix';}).forEach(function(v){
            v.nums.forEach(function(n){
@@ -5837,8 +5839,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             var map=filmStreamQuality(stream,details),
                 actual=filmQualityChoice(map),
                 height=actual?actual.height:filmDeclaredQuality(stream).height,
-                voice=candidate.__csoExpectedVoice||csoSeriesTrackLabel(candidate)||
-                  owner.getChoice(balanser).voice_name||'',
+                voice=csoSeriesTrackLabel(stream)||candidate.__csoExpectedVoice||csoSeriesTrackLabel(candidate)||
+                  (candidate.__csoSupplementSource?'':owner.getChoice(balanser).voice_name)||'',
                 language=filmLanguagePriority(candidate,voice,stream),
                 rank=filmVoiceRankAtSource(candidate.__csoVerifiedSource||source,voice);
             if(language>=0&&rank>=0&&(!filmMinimumQuality()||
@@ -5878,10 +5880,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       var selectedProvider={balanser:actualSource,
         name:sources[actualSource]&&sources[actualSource].name};
       var nativeVoice=this.__csoAutoNativeVoice,
-          chosenVoice=file.__csoExpectedVoice||
+          chosenVoice=file.__csoSupplementSource?(file.__csoExpectedVoice||csoSeriesTrackLabel(file)||''):(file.__csoExpectedVoice||
             (nativeVoice&&nativeVoice.source===actualSource?
               nativeVoice.voice:'')||file.voice_name||
-            this.getChoice(balanser).voice_name||'';
+            this.getChoice(balanser).voice_name||'');
       // The episode card's visible voice_name is rewritten on paint.
       // Never treat that synthetic label as provider evidence.
       var sourceTrack=Object.prototype.hasOwnProperty.call(file,
@@ -5927,7 +5929,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       }
       var verifiedRezka=isEpisodeMedia(object.movie)&&
         (actualSource==='rezka'||actualSource==='hdrezka')&&
-        !!file.__csoExpectedVoice;
+        !!(file.__csoExpectedVoice||file.__csoExpectedVoiceId);
       var safeEpisodeUrl=String(file.url||''),dubCheck=mediaVoiceTrace;
       if(verifiedRezka){
         dubCheck.expected=String(file.__csoExpectedVoiceId||'');
@@ -5981,9 +5983,9 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         return;
       }
       if(isEpisodeMedia(object.movie)){
-        var preferred=this.getChoice(),voice=String(file.voice_name||
+        var preferred=this.getChoice(),voice=file.__csoSupplementSource?chosenVoice:String(file.voice_name||
             file.translate_voice||(preferred&&preferred.voice_name)||file.text||'');
-        if(!languageAccepted(file,voice)){
+        if(!languageAccepted(file,voice)&&!(file.__csoDeferredLanguage&&file.method==='call')){
           if(Lampa.Noty&&Lampa.Noty.show)
             Lampa.Noty.show('Язык выбранного видео не соответствует настройке. Выберите другую озвучку.');
           if(typeof call==='function')call(false,{});
@@ -6047,6 +6049,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                      file.__csoExpectedVoice,csoSeriesTrackLabel(json))){
                   if(Lampa.Noty&&Lampa.Noty.show)
                     Lampa.Noty.show('Поток подтвердил другую озвучку — запуск отменён');
+                  return call(false,{});
+                }
+                if(isEpisodeMedia(object.movie)&&filmLanguagePriority(file,chosenVoice,json)<0){
+                  if(dubCheck)dubCheck.result='language_unconfirmed';
                   return call(false,{});
                 }
                 if(!filmPlaybackAllowed(selectedProvider,file,chosenVoice,json,true,
@@ -6224,7 +6230,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           first=original[0]||{},season=Number(first.season||
             first.season_number||0)||this.activeSeriesSeasonNumber(),
           sourceAtStart=balanser,revision=requestRevision;
-      if((plan&&plan.source!==balanser)||this.__csoManualView||
+      if(this.__csoManualView||
           this.__csoManualSource||(this.getChoice(balanser).voice_manual&&!this.__csoAutoNativeVoice)||
           !automaticSelectionEnabled()||!season)
         return this.display(original);
@@ -6233,13 +6239,16 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           routes=(plan&&plan.routes&&plan.routes[season]||[]).slice(),
           backup=plan&&plan.seasons&&plan.seasons[season],seen=Object.create(null);
       if(backup)routes.push(backup);
-      var nativeFilmix=owner.__csoNativeFilmixRoutes&&owner.__csoNativeFilmixRoutes[season];
-      if(!routes.some(function(r){return r&&r.source==='filmix';})&&
-          sources.filmix&&seriesSourceEnabled('filmix')&&balanser!=='filmix')
-        routes.push({source:'filmix',url:nativeFilmix||owner.requestParams(sources.filmix.url),
-          voice:'',nativeUnverified:true,fromRoot:!nativeFilmix});
+      seriesAutoOrder().forEach(function(key){
+        if(key===sourceAtStart||!sources[key]||!seriesSourceEnabled(key)||
+            routes.some(function(r){return r&&r.source===key&&r.url&&filmSkazUrl(r.url)!==current;}))return;
+        var native=owner.__csoNativeSeriesRoutes&&owner.__csoNativeSeriesRoutes[key]||
+          (key==='filmix'?owner.__csoNativeFilmixRoutes:null),url=native&&native[season];
+        routes.push({source:key,url:url||owner.requestParams(sources[key].url),
+          voice:'',nativeUnverified:true,fromRoot:!url});
+      });
       routes=routes.filter(function(r){
-        return r&&(r.voice||r.nativeUnverified)&&sources[r.source]&&seriesSourceEnabled(r.source)&&
+        return r&&r.source!==sourceAtStart&&(r.voice||r.nativeUnverified)&&sources[r.source]&&seriesSourceEnabled(r.source)&&
           skazCredentialTarget(filmSkazUrl(r.url))&&csoSafeAutoTarget(r.url)&&
           !filmVoiceBlocked(r.voice)&&(r.nativeUnverified||languageAccepted({voice_name:r.voice},r.voice))&&
           filmSkazUrl(r.url)!==current;
@@ -6253,16 +6262,21 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       }).filter(function(r){
         if(seen[r.source])return false;
         seen[r.source]=true;return true;
-      }).slice(0,2);
+      }).slice(0,2).map(function(route){return Object.assign({},route);});
       var scan=window.__capsuleSeriesLastScan;
-      if(scan)scan.episodeComparison={season:season,requested:routes.map(function(r){return r.source;}),rows:Object.create(null),accepted:Object.create(null)};
+      if(scan)scan.episodeComparison={season:season,requested:routes.map(function(r){return r.source;}),rows:Object.create(null),accepted:Object.create(null),rejected:Object.create(null),menus:Object.create(null)};
       if(!routes.length)return this.display(original);
       var remaining=routes.length,results=new Array(routes.length),future=[];
       function numberOf(row){
-        var n=Number(row&&(row.episode||row.episode_number||row.episodeNumber||0));
-        if(Number.isInteger(n)&&n>0)return n;
-        var m=String(row&&row.text||'').match(/(?:серия|episode|эпизод)\s*[:№#.\- ]*\s*(\d+)/i);
-        return m?Number(m[1]):0;
+        var n=balancerEpisodeNumber(row);
+        if(n)return n;
+        if(!row||!['call','play'].includes(row.method))return 0;
+        var label=String(row.text||row.title||row.name||'').trim(),
+            match=label.match(/^0*(\d{1,3})\s*(?:-?\s*(?:я|й)\s*)?(?:серия|эпизод|episode|ep\.?)?\s*$/i)||
+              label.match(/^S\d{1,2}E(\d{1,3})$/i),
+            urlMatch=String(row.url||'').match(/[?&](?:e|episode|episode_number)=0*(\d{1,3})(?=[&#]|$)/i);
+        n=Number((match&&match[1])||(urlMatch&&urlMatch[1])||0);
+        return n>0&&n<=500?n:0;
       }
       function qualityOf(row){
         var q=filmQualityChoice(filmStreamQuality(row,null));
@@ -6284,18 +6298,36 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           var route=routes[idx];
           if(scan)scan.episodeComparison.rows[route.source]=(rows||[]).length;
           (rows||[]).forEach(function(row){
-            var n=numberOf(row),rowSeason=Number(row.season||row.season_number||0),
-                label=csoSeriesTrackLabel(row),voiceName=label||route.voice||'';
-            if(!n||!playable(row)||(rowSeason&&rowSeason!==season)||
-                (!route.nativeUnverified&&!csoSeriesVoiceCompatible(route.voice,label))||!languageAccepted(row,voiceName)||
-                !csoSeriesEpisodeRouteMatches(row,{number:season,source:route.source,voiceId:route.voiceId})||
-                !filmPlaybackAllowed({balanser:route.source},row,voiceName,
-                  row,row.method==='play',false))return;
+            var n=numberOf(row),rowSeason=Number(row.season||row.season_number||row.seasonNumber||row.s||0)||
+                balancerArtSeasonFromUrl(row.url),
+                label=csoSeriesTrackLabel(row),voiceName=label||route.voice||'',
+                voiceId=route.voiceId||'',reason='';
+            // Native Rezka rows must prove their original t/s/e identity.
+            // Never borrow the selected Alloha studio or rewrite a query.
+            if(route.nativeUnverified&&(route.source==='hdrezka'||route.source==='rezka')&&
+                row.method==='call')voiceId=csoRezkaTranslationId(row.url)||'';
+            var normalized=Object.assign({},row,{episode:n,season:rowSeason||season});
+            var evidence=trackLanguage(row,voiceName,null),
+                deferred=row.method==='call'&&!evidence.lang&&!evidence.conflict;
+            if(!playable(row))reason='не поток';
+            else if(!n)reason='нет номера серии';
+            else if(rowSeason&&rowSeason!==season||route.fromRoot&&!rowSeason)reason='сезон не подтверждён';
+            else if(!route.nativeUnverified&&!csoSeriesVoiceCompatible(route.voice,label))reason='другая озвучка';
+            else if(!languageAccepted(row,voiceName)&&!deferred)reason='язык';
+            else if(!csoSeriesEpisodeRouteMatches(normalized,{number:season,source:route.source,voiceId:voiceId}))reason='маршрут серии';
+            else if(!filmPlaybackAllowed({balanser:route.source},row,voiceName,row,row.method==='play',false))reason='ограничение озвучки или рекламы';
+            if(reason){
+              if(scan){var rejects=scan.episodeComparison.rejected[route.source]||
+                (scan.episodeComparison.rejected[route.source]=Object.create(null));
+                rejects[reason]=(rejects[reason]||0)+1;}
+              return;
+            }
             if(scan)scan.episodeComparison.accepted[route.source]=(scan.episodeComparison.accepted[route.source]||0)+1;
             var candidate=Object.assign({},row,{
               season:season,episode:n,__csoSupplementSource:route.source,
               __csoVerifiedSource:route.source,__csoExpectedVoice:voiceName,
-              __csoExpectedVoiceId:route.voiceId||'',__csoExpectedSeason:season,
+              __csoExpectedVoiceId:voiceId,__csoExpectedSeason:season,
+              __csoDeferredLanguage:deferred,__csoUnverifiedVoice:!voiceName,
               __csoRouteHeight:Number(route.declaredHeight)||0,
               voice_name:label||voiceName
             });
@@ -6307,9 +6339,9 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             if(filmSkazUrl(previous.url)===filmSkazUrl(candidate.url))return;
             var prevLanguage=filmLanguagePriority(previous,voice),nextLanguage=filmLanguagePriority(candidate,voiceName);
             var others=(previous.__csoEpisodeAlternatives||[]).slice(),
-                previousCopy=Object.assign({},previous);
+                previousCopy=Object.assign({},previous,{__csoVerifiedSource:previous.__csoVerifiedSource||previous.__csoSupplementSource||sourceAtStart});
             delete previousCopy.__csoEpisodeAlternatives;
-            if(!playable(previous)||(nextLanguage>=prevLanguage&&qualityOf(candidate)>qualityOf(previous))){
+            if(!playable(previous)||(!deferred&&nextLanguage>=prevLanguage&&qualityOf(candidate)>qualityOf(previous))){
               candidate.__csoEpisodeAlternatives=[previousCopy].concat(others)
                 .filter(playable).slice(0,2);
               merged[index]=candidate;
@@ -6330,14 +6362,15 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         owner.display(merged);
       }
       routes.forEach(function(route,index){
-        var done=false,req=new Network(),timer=setTimeout(function(){settle([]);},2400),
+        var done=false,req=new Network(),timer=setTimeout(function(){settle([]);},3600),
             followed=0,visited=Object.create(null);
         function read(url){
           visited[url]=true;
           var cached=responseRead('series_html',scopedSeriesMenuKey(url));
           if(typeof cached==='string')return parse(cached);
           if(req.timeout)req.timeout(2200);
-          req.native(account(url),parse,function(){settle([]);},false,
+          var signed=/(?:[?&](?:sig|signature|token|hash|hmac|expires|exp|auth)=)/i.test(url);
+          req.native(signed?url:account(url),parse,function(){settle([]);},false,
             {dataType:'text',headers:skazAuthHeaders(url)});
         }
         function parse(html){
@@ -6347,6 +6380,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
               rows=parsed.items||[],buttons=parsed.buttons||[],
               active=buttons.find(function(b){return b.active&&
                 filmVoiceIdentityKnown(b.voice_name||b.text||'');});
+          if(scan)scan.episodeComparison.menus[route.source]=(scan.episodeComparison.menus[route.source]||0)+1;
           if(route.nativeUnverified&&active){
             var name=String(active.voice_name||active.text||'').trim();
             if(name&&!filmVoiceBlocked(name)&&languageAccepted(active,name))
@@ -6358,11 +6392,17 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
               if(n&&sid===season)future.push(Object.assign({},row,{season:season,episode:n}));
             });
           }
-          if((rows.some(playable)&&!route.fromRoot)||followed>=3||route.source!=='filmix')return settle(route.fromRoot?[]:rows);
+          var matching=rows.filter(function(row){
+            return playable(row)&&numberOf(row)&&(!route.fromRoot||
+              (Number(row.season||row.season_number||row.s)||balancerArtSeasonFromUrl(row.url))===season);
+          });
+          if(matching.length||followed>=3)return settle(rows);
+          // A direct season menu can advertise rows without explicit season;
+          // a root menu cannot. Preserve rejected rows for diagnostics.
           function folderSeason(row){
             var label=String(row.text||''),m=label.match(/(?:сезон|season|сез\.)\s*[:№#. -]*(\d{1,2})/i)||
               label.match(/^(\d{1,2})\s*(?:-?й\s*)?(?:сезон|season)/i);
-            return Number(row.season_number||row.season||row.s||(m&&m[1])||0);
+            return Number(row.season_number||row.season||row.s||(m&&m[1])||0)||balancerArtSeasonFromUrl(row.url);
           }
           var exact=rows.concat(buttons).find(function(row){
             var url=filmSkazUrl(row.url);
@@ -6386,10 +6426,14 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
               filmVoiceRankAtSource('filmix',b.voice_name||b.text)-
               filmVoiceRankAtSource('filmix',a.voice_name||a.text);
           });
+          if(!choices.length){
+            var lone=rows.filter(function(b){var u=filmSkazUrl(b.url);return b.method==='link'&&!b.similar&&!folderSeason(b)&&!visited[u]&&skazCredentialTarget(u)&&csoSafeAutoTarget(u)&&!filmVoiceBlocked(b.text);});
+            if(lone.length===1)choices=lone;
+          }
           if(!choices.length)return settle(rows);
           var next=choices[0],name=String(next.voice_name||next.text||'');
           if(filmQualityHeight(name))route.declaredHeight=filmQualityHeight(name);
-          else if(filmVoiceIdentityKnown(name))route.voice=name;
+          else if(filmVoiceIdentityKnown(name)&&! /^(?:озвучки|озвучка|переводы|перевод|качество|сезоны|seasons|выбор озвучки)$/i.test(name))route.voice=name;
           followed++;route.url=filmSkazUrl(next.url);
           try{read(route.url);}catch(error){settle([]);}
         }
@@ -9367,7 +9411,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.52',
+      version: '0.30.53',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -9820,7 +9864,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.52
+ * Capsule Online for Lampa 0.30.53
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
@@ -10752,6 +10796,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
               comparison.requested.map(function(key){
                 return key+' '+(comparison.accepted[key]||0)+'/'+(comparison.rows[key]||0);
               }).join(' · ')});
+            if(comparison&&comparison.rejected)Object.keys(comparison.rejected).forEach(function(key){
+              var rejected=comparison.rejected[key];
+              result.push({title:key+' · отказы: '+Object.keys(rejected).map(function(reason){return reason+' '+rejected[reason];}).join(' · ')});
+            });
             var recovery=root.__capsulePlaybackRecovery;
             if(recovery)result.push({title:'Восстановление: '+String(recovery.source||'?')+' · '+String(recovery.stage||'?')+(recovery.replacement?' → '+recovery.replacement:'')});
             var winner=root.__capsuleEpisodeWinner;
