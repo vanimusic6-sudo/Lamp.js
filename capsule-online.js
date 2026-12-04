@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.62 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.63 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.62' &&
+    if(window.__capsuleOnlineVersion!=='0.30.63' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.62';
+window.__capsuleOnlineVersion='0.30.63';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -2104,6 +2104,69 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       };
       return {Loader:Loader,manifest:manifest};
     }
+    // Standard file export: no private Android paths, no synthetic content
+    // URI, no remote service, no base64 of a complete movie.
+    function exportSpec(r){
+      if(!r||!allowedLocal(r)||!Number.isSafeInteger(r.bytes)||r.bytes<=0||r.bytes>MAX)return null;
+      var type=r.hls?(validHls(r)?'video/mp2t':''):mime(r.type);
+      var ext={'video/mp2t':'.ts','video/mp4':'.mp4','video/webm':'.webm','video/x-matroska':'.mkv'}[type];
+      if(!ext)return null;
+      var name=clean(r.title).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/^[.\s]+|[.\s]+$/g,'').slice(0,100)||'Capsule';
+      return {type:type,ext:ext,name:name+ext};
+    }
+    function exportSupported(){return typeof w.showSaveFilePicker==='function';}
+    function exportTo(r,writer,readSegment,readFile,report,guard){
+      var spec=exportSpec(r),written=0,i=0;
+      if(!spec)return Promise.reject(Error('Invalid file'));
+      function write(value){
+        guard();
+        var size=value.byteLength===undefined?value.size:value.byteLength;
+        if(!Number.isSafeInteger(size)||size<=0||size>r.bytes-written)throw Error('Invalid size');
+        return Promise.resolve(writer.write(value)).then(function(){written+=size;report(written,r.bytes);});
+      }
+      function next(){
+        guard();if(i===r.hls.length)return;
+        return readSegment(r,i++).then(write).then(next);
+      }
+      function regular(){
+        return readFile(r).then(function(file){
+          if(!file||file.size!==r.bytes)throw Error('Incomplete file');
+          var offset=0;
+          function chunk(){
+            guard();if(offset===file.size)return;
+            var end=Math.min(file.size,offset+CHUNK),part=file.slice(offset,end);
+            offset=end;return write(part).then(chunk);
+          }
+          return chunk();
+        });
+      }
+      return Promise.resolve().then(function(){return r.hls?next():regular();}).then(function(){
+        guard();if(written!==r.bytes)throw Error('Incomplete file');
+        return writer.close();
+      });
+    }
+    function exportVideo(r,report){
+      var spec=exportSpec(r);
+      if(!spec||!exportSupported())return Promise.reject(Error('Export unavailable'));
+      var writer=null,accepted=false;
+      // The picker must be invoked synchronously from the user's gesture.
+      var types={};types[spec.type]=[spec.ext];
+      var pick;
+      try{pick=w.showSaveFilePicker({suggestedName:spec.name,types:[{description:'Видео',accept:types}]});}
+      catch(e){return Promise.reject(e);}
+      return Promise.resolve(pick).then(function(handle){
+        if(!handle||typeof handle.createWritable!=='function')throw Error('No file writer');
+        return handle.createWritable({keepExistingData:false});
+      }).then(function(out){
+        writer=out;
+        return exportTo(r,writer,segmentAt,fileFor,report||function(){},function(){
+          if(rows.indexOf(r)<0||!allowedLocal(r))throw Error('Download removed');
+        });
+      }).then(function(){accepted=true;return true;}).catch(function(e){
+        if(!writer||accepted)throw e;
+        return Promise.resolve().then(function(){return writer.abort();}).catch(function(){}).then(function(){throw e;});
+      });
+    }
     function installDownloadStyle(){
       if(styleInstalled)return;
       var css='.cso-dl-row{display:flex;align-items:center;gap:.85em;min-width:0;padding:.25em 0}.cso-dl-badge{width:2.7em;height:2.7em;display:flex;flex:none;align-items:center;justify-content:center;border-radius:.85em;background:rgba(255,255,255,.09)}'+
@@ -2137,6 +2200,18 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       control('−10 сек',function(){seek(-10);});
       buttonPlay=control('Воспроизвести',function(){if(video.paused)tryPlay();else video.pause();});
       control('+10 сек',function(){seek(10);});
+      if(exportSupported()&&row&&exportSpec(row)){
+        var exporting=false;
+        control('Сохранить файл',function(){
+          if(exporting)return;
+          exporting=true;
+          exportVideo(row,function(done,total){tell('Экспорт · '+Math.floor(done*100/total)+'%');})
+            .then(function(){tell('Файл сохранён. Откройте его в Android-плеере через системный файловый менеджер.');},
+              function(e){if(e&&e.name==='AbortError')tell('Экспорт отменён');
+                else tell('Не удалось сохранить файл: системный доступ или место недоступны');})
+            .then(function(){exporting=false;});
+        });
+      }
       control('Назад',function(){L.Activity.backward();});
       $(video).on('play pause',function(){buttonPlay.text(video.paused?'Воспроизвести':'Пауза');})
         .on('playing',function(){tell('Локальное воспроизведение · без интернета');})
@@ -2391,6 +2466,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function play(r){
       if(!r||!allowedLocal(r)){note('Эта озвучка недоступна в текущих настройках');return;}
       installDownloadStyle();
+      var player=String(L.Storage.field('player')||'inner');
+      if(player==='android'&&!exportSupported())note('Офлайн-файл доступен только внутри Lampa: Android-мост не передаёт локальное хранилище');
       if(!offlineRegistered){L.Component.add('capsuleoffline',OfflineComponent);offlineRegistered=true;}
       try{L.Activity.push({component:'capsuleoffline',title:'Офлайн-просмотр',download_id:r.id,page:1});}
       catch(e){note('Не удалось открыть офлайн-плеер');}
@@ -2449,12 +2526,25 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       var items=[];
       if(series||!list.length)items.push({title:series?'Выбрать серии и сезоны':'Скачать фильм',subtitle:'Для контента, загрузка которого разрешена поставщиком',act:'download'});
       if(list.length)items.push({title:series?'Удалить выбранные серии':'Удалить загрузку',subtitle:list.length+' · '+size(list.reduce(function(n,r){return n+r.bytes;},0)),act:'delete'});
-      if(list.some(allowedLocal))items.push({title:'Смотреть офлайн',act:'play'});
+      if(list.some(allowedLocal)){
+        items.push({title:'Смотреть офлайн',act:'play'});
+        if(!series&&exportSupported()&&list.some(function(r){return !!exportSpec(r);}))
+          items.push({title:'Сохранить видеофайл',subtitle:'Для открытия в любом Android-плеере',act:'export'});
+      }
       items.push({title:'Отмена'});
       select(title,items,function(i){
         if(i.act==='download')go();
         if(i.act==='delete')manage(movie,function(){});
         if(i.act==='play'){if(series)localSeries(movie);else playLocal(movie,0,0);}
+        if(i.act==='export'){
+          var row=findLocal(movie,0,0);if(!row)return;
+          var last=-1;
+          exportVideo(row,function(done,total){
+            var percent=Math.floor(done*100/total/25)*25;
+            if(percent!==last){last=percent;note('Экспорт · '+percent+'%');}
+          }).then(function(){note('Файл сохранён. Откройте его в Android-плеере.');},
+            function(e){note(e&&e.name==='AbortError'?'Экспорт отменён':'Системное сохранение недоступно');});
+        }
       });
     }
     function button(btn,movie){
@@ -2462,7 +2552,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       el.attr({'data-dl-media':mediaIdentity(movie),'data-dl-series':isEpisodeMedia(movie)?'1':'0'});
       el.on('hover:enter',function(){request(movie);});btn.after(el);menu();refreshBadges();
     }
-    return {enqueue:enqueue,button:button,menu:menu,supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls,validHls:validHls,localLoader:localLoader,progress:progress}};
+    return {enqueue:enqueue,button:button,menu:menu,supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls,validHls:validHls,localLoader:localLoader,progress:progress,exportSpec:exportSpec,exportTo:exportTo}};
   })(window,Lampa,$);
 
   function filmAutoLaunch(movie,onSeriesFallback,recovery,downloadOnly) {
@@ -10323,7 +10413,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.62',
+      version: '0.30.63',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -10781,7 +10871,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.62
+ * Capsule Online for Lampa 0.30.63
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
