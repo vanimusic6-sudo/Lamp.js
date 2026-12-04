@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.60 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.61 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.60' &&
+    if(window.__capsuleOnlineVersion!=='0.30.61' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.60';
+window.__capsuleOnlineVersion='0.30.61';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -2139,7 +2139,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       }
       function prepare(){
         if(started||dead)return;started=true;var g=++generation;
-        if(!row){tell('Файл не найден');return;}
+        if(!row||!allowedLocal(row)){tell('Файл не найден или озвучка недоступна в текущих настройках');return;}
         if(row.hls){
           if(!validHls(row)||!w.Hls||!w.Hls.isSupported()){tell('На этом устройстве недоступен офлайн HLS');return;}
           try{
@@ -2253,8 +2253,17 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function mediaIdentity(c){
       var id=String(c&&c.id||'');return /^\d{1,15}$/.test(id)?id:'';
     }
+    function mediaSeries(c){
+      if(!c)return false;
+      if(c.__csoForceSeries===true)return true;
+      if(c.__csoForceMovie===true)return false;
+      if(c.media_type==='movie'||c.type==='movie')return false;
+      if(c.media_type==='tv'||c.type==='tv')return true;
+      // Card builds normalize title/release_date for TV items.
+      return !!(c.original_name||c.first_air_date||isEpisodeMedia(c));
+    }
     function forMovie(c){
-      init();var id=mediaIdentity(c),series=isEpisodeMedia(c);
+      init();var id=mediaIdentity(c),series=mediaSeries(c);
       return id?rows.filter(function(r){return r.mediaId===id&&r.series===series;}):[];
     }
     function allowedLocal(r){
@@ -2280,7 +2289,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       var saved=forMovie(c).filter(allowedLocal),badge=view.querySelector('.cso-saved-card');
       if(!saved.length){if(badge)badge.remove();return;}
       if(!badge){badge=w.document.createElement('span');badge.className='cso-saved-card';view.appendChild(badge);}
-      badge.textContent=isEpisodeMedia(c)?'↓ '+new Set(saved.map(function(r){return r.season+':'+r.episode;})).size:'↓ Загружено';
+      badge.textContent=mediaSeries(c)?'↓ '+new Set(saved.map(function(r){return r.season+':'+r.episode;})).size:'↓ Загружено';
     }
     function refreshBadges(){
       if(badgeTimer)return;
@@ -2348,6 +2357,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       if(!list.length)return false;
       select('Загруженные серии',list.map(function(r){return {title:'Сезон '+r.season+' · серия '+r.episode,entry:r,subtitle:size(r.bytes)};}),function(i){if(i.entry)play(i.entry);},null,true);return true;
     }
+    function capacity(){init();return Math.max(0,Math.min(100-rows.length,32-rows.filter(function(r){return /^(queued|active|cancelling)$/.test(r.state);}).length));}
     function enqueue(data){
       if(!supported()){note('Загрузки недоступны: WebView не поддерживает потоковую запись или хранилище');return false;}
       init();var link=url(data&&data.url);if(!link){note('Неподдерживаемая или небезопасная ссылка потока');return false;}
@@ -2355,11 +2365,11 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       if(data.season&&data.episode)title+=' · S'+Number(data.season)+' E'+Number(data.episode);
       var key=clean(String(c.id||title)+'|'+String(data.season||0)+'|'+String(data.episode||0)+'|'+String(data.voice_name||'')+'|'+String(data.__capsuleQuality||data.quality_label||''));
       if(present(c,data.season,data.episode)||rows.some(function(r){return r.key===key&&/^(queued|active|cancelling|done)$/.test(r.state);})){note('Файл уже в загрузках');return false;}
-      if(rows.length>=100||rows.filter(function(r){return /^(queued|active|cancelling)$/.test(r.state);}).length>=32){note('Очередь заполнена');return false;}
+      if(!capacity()){note('Очередь заполнена');return false;}
       var a=new Uint8Array(16);w.crypto.getRandomValues(a);
       var id=Array.prototype.map.call(a,function(x){return ('0'+x.toString(16)).slice(-2);}).join('');
       var r={id:id,key:key,title:clean(title),state:'queued',bytes:0,total:0,type:'',reason:'',backend:backend()};
-      r.mediaId=mediaIdentity(c);r.series=isEpisodeMedia(c)||Number(data.season)>0;
+      r.mediaId=mediaIdentity(c);r.series=mediaSeries(c)||Number(data.season)>0;
       r.season=Number(data.season)||0;r.episode=Number(data.episode)||0;
       r.voice=clean(data.voice_name);r.mediaTitle=clean(c.title||c.name||data.title);
       rows.push(r);if(!save()){rows.pop();note('Хранилище недоступно');return false;}
@@ -2440,7 +2450,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       el.attr({'data-dl-media':mediaIdentity(movie),'data-dl-series':isEpisodeMedia(movie)?'1':'0'});
       el.on('hover:enter',function(){request(movie);});btn.after(el);menu();refreshBadges();
     }
-    return {enqueue:enqueue,button:button,menu:menu,supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls,validHls:validHls,localLoader:localLoader,progress:progress}};
+    return {enqueue:enqueue,button:button,menu:menu,supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls,validHls:validHls,localLoader:localLoader,progress:progress}};
   })(window,Lampa,$);
 
   function filmAutoLaunch(movie,onSeriesFallback,recovery,downloadOnly) {
@@ -3600,7 +3610,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     }
     function dlAdvance(owner){
       var b=dlBatch;if(!b||owner.__csoDead)return;
-      if(b.added>=32)return dlFinish('Добавлено '+b.added+' · лимит очереди. Оставшиеся серии можно добавить позже');
+      if(b.added>=32||!csoDownloads.capacity())return dlFinish('Добавлено '+b.added+' · лимит очереди. Оставшиеся серии можно добавить позже');
       var season=b.seasons.shift();
       if(!season)return dlFinish();
       b.expected=season;dlResolving=false;
@@ -3621,7 +3631,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       }),i=0;
       function next(){
         if(dlBatch!==b||owner.__csoDead)return;
-        if(b.added>=32){dlFinish('Добавлено '+b.added+' · лимит очереди. Оставшиеся серии можно добавить позже');return;}
+        if(b.added>=32||!csoDownloads.capacity()){dlFinish('Добавлено '+b.added+' · лимит очереди. Оставшиеся серии можно добавить позже');return;}
         if(i>=targets.length){delete dlSeasons[b.expected];dlResolving=false;dlUpdate();return dlAdvance(owner);}
         var item=targets[i++],key=dlKey(item),settled=false;
         function finish(ok){
@@ -8216,7 +8226,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
      * Очистить список файлов
      */
     this.reset = function() {
-
+      if(object.cso_download_mode)dlVisible=[];
       ++requestRevision;
       ++drawGeneration; // invalidate any late TMDB metadata callback
       clearTimeout(drawCatalogTimer);drawCatalogTimer=0;
@@ -10043,7 +10053,6 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     };
     this.noConnectToServer = function(er) {
       if(dlBatch)dlFinish('Не удалось загрузить каталог сезона · добавлено '+dlBatch.added);
-      if(!object.cso_download_mode&&window.navigator&&window.navigator.onLine===false&&csoDownloads.localSeries(object.movie))return;
       var self=this,html=Lampa.Template.get('lampac_does_not_answer',{}),
           denied=!!(er&&er.accsdb),
           message=denied?'Требуется авторизация Skaz':String(
@@ -10055,7 +10064,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       html.find('.online-empty__title').text(Lampa.Lang.translate('title_error'));
       html.find('.online-empty__time').text(message.slice(0,180));
       html.find('.cancel').text('Повторить');
-      html.find('.change').text('Все источники');
+      html.find('.change').text('Загруженные / источники');
       var busy=false;
       html.find('.cancel').on('hover:enter click',function(){
         if(busy||self.__csoDead)return;
@@ -10075,6 +10084,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           });
       });
       html.find('.change').on('hover:enter click',function(){
+        if(!object.cso_download_mode&&csoDownloads.localSeries(object.movie))return;
         if(window.__capsuleOpenSkazChoices)
           window.__capsuleOpenSkazChoices(object.movie);
       });
@@ -10254,7 +10264,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.60',
+      version: '0.30.61',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -10712,7 +10722,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.60
+ * Capsule Online for Lampa 0.30.61
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
