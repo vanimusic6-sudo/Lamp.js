@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.56 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.57 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.56' &&
+    if(window.__capsuleOnlineVersion!=='0.30.57' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.56';
+window.__capsuleOnlineVersion='0.30.57';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -1782,7 +1782,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
   // manifest assembly, proxying or third-party code/dependencies.
   var csoDownloads=(function(w,L,$){
     var KEY='capsule_downloads_v1',MAX=32*1024*1024*1024,rows=[],links=Object.create(null),
-        active=null,dir=null,idb=null,loaded=false,lastPaint=0,offlineUrl='';
+        active=null,dir=null,idb=null,loaded=false,lastPaint=0,offlineUrl='',offlineParts=[];
     var IDB_MAX=2*1024*1024*1024,CHUNK=4*1024*1024;
     var icon='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>';
     function note(s){try{L.Noty.show(s);}catch(e){}}
@@ -1796,9 +1796,12 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function clean(s){return String(s||'').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,180);}
     function esc(s){return clean(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
     function url(s){try{
-      s=String(s||'');if(!/^https:\/\//i.test(s)||/\s/.test(s))return '';
+      s=String(s||'');if(!/^https?:\/\//i.test(s)||/\s/.test(s)||s.length>4096)return '';
       var u=new w.URL(s);
-      return u.protocol==='https:'&&!u.username&&!u.password&&!/\.(m3u8?|mpd|ism)(?:\/|$)/i.test(u.pathname)?u.href:'';
+      if(u.username||u.password||!csoSafeAutoTarget(u.href)||
+        (u.protocol==='http:'&&(!w.location||w.location.protocol!=='http:'))||
+        /\.(mpd|ism)(?:\/|$)/i.test(u.pathname))return '';
+      return u.href;
     }catch(e){return '';}}
     function mime(s){s=String(s||'').split(';')[0].trim().toLowerCase();return /^(video\/mp4|video\/webm|video\/x-matroska)$/.test(s)?s:'';}
     function signature(t,b){return b.length>=12&&(t==='video/mp4'?
@@ -1807,7 +1810,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function size(n){n=Math.max(0,Number(n)||0);return n>=1073741824?(n/1073741824).toFixed(2)+' ГБ':n>=1048576?(n/1048576).toFixed(1)+' МБ':Math.round(n/1024)+' КБ';}
     function save(){
       try{w.localStorage.setItem(KEY,JSON.stringify(rows.map(function(r){
-        return {id:r.id,key:r.key,title:r.title,state:r.state,bytes:r.bytes,total:r.total,type:r.type,reason:r.reason,backend:r.backend};
+        return {id:r.id,key:r.key,title:r.title,state:r.state,bytes:r.bytes,total:r.total,type:r.type,reason:r.reason,backend:r.backend,hls:r.state==='done'?r.hls:undefined};
       })));return true;}catch(e){return false;}
     }
     function init(){if(loaded)return;loaded=true;
@@ -1815,7 +1818,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(!Array.isArray(a))return;
         rows=a.filter(function(r){return r&&/^[a-f0-9]{32}$/.test(r.id)&&typeof r.title==='string';}).slice(0,100).map(function(r){
           return {id:r.id,key:clean(r.key),title:clean(r.title),state:/^(done|cancelled|error)$/.test(r.state)?r.state:'interrupted',
-            bytes:Math.max(0,Number(r.bytes)||0),total:Math.max(0,Number(r.total)||0),type:mime(r.type),reason:clean(r.reason),backend:r.backend==='idb'?'idb':'opfs'};
+            bytes:Math.max(0,Number(r.bytes)||0),total:Math.max(0,Number(r.total)||0),type:r.type==='application/vnd.apple.mpegurl'?r.type:mime(r.type),reason:clean(r.reason),backend:r.backend==='idb'?'idb':'opfs',hls:Array.isArray(r.hls)&&r.hls.length<=10000?r.hls:null};
         });save();
       }catch(e){}
     }
@@ -1893,10 +1896,154 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     }
     function remove(r){return (r.backend==='idb'?idbRemove(r.id):directory().then(function(d){return d.removeEntry(r.id);}))
       .catch(function(e){if(e&&e.name==='NotFoundError')return;throw e;});}
+    // Offline HLS VOD: clear MPEG-TS only, no keys, DRM, alternate
+    // audio, live playlists, byte ranges or remote URLs in saved metadata.
+    function isHls(res,link){
+      return /(?:mpegurl|vnd\.apple\.mpegurl)/i.test(res.headers.get('Content-Type')||'')||
+        /\.m3u8?(?:[?#]|$)/i.test(link);
+    }
+    function hlsFail(message){var e=new Error(message);e.safe=true;throw e;}
+    function hlsUrl(value,base){
+      var resolved;try{resolved=url(new w.URL(value,base).href);}catch(e){}
+      if(!resolved||(/^https:/i.test(base)&&!/^https:/i.test(resolved)))
+        hlsFail('Небезопасная ссылка HLS');
+      return resolved;
+    }
+    function requestMedia(link,ctrl){return w.fetch(link,{mode:'cors',credentials:'omit',
+      redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:ctrl.signal});}
+    function bounded(res,max,guard){
+      if(!res.ok||res.status!==200||!res.body||!res.body.getReader)hlsFail('Поток недоступен');
+      var n=Number(res.headers.get('Content-Length')||0);
+      if(!isFinite(n)||n<0||n>max)hlsFail('Часть потока слишком большая');
+      var reader=res.body.getReader(),parts=[],total=0;
+      function step(){guard();return reader.read().then(function(p){
+        guard();if(p.done){
+          if(n&&n!==total)hlsFail('Неполная часть потока');
+          return new w.Blob(parts);
+        }
+        if(!p.value||!p.value.byteLength)return step();
+        total+=p.value.byteLength;if(total>max)hlsFail('Часть потока слишком большая');
+        parts.push(p.value);return step();
+      });}
+      return Promise.resolve().then(step).catch(function(e){
+        try{reader.cancel().catch(function(){});}catch(ignore){}throw e;
+      });
+    }
+    function parseHls(raw,base){
+      var lines=String(raw).replace(/^\uFEFF/,'').split(/\r?\n/).map(function(x){return x.trim();});
+      if(lines[0]!=='#EXTM3U')hlsFail('Ответ не является HLS');
+      var variants=[],segments=[],variant=null,duration=null,end=false,master=false;
+      lines.slice(1).forEach(function(line){
+        if(!line)return;
+        if(/^#EXT-X-(?:SESSION-KEY|MAP|BYTERANGE|DISCONTINUITY|I-FRAMES-ONLY|GAP|PART|SKIP|DEFINE|CONTENT-STEERING)/i.test(line))
+          hlsFail('Этот формат HLS пока не поддерживается');
+        if(/^#EXT-X-KEY:/i.test(line)&&!/^#EXT-X-KEY:METHOD=NONE$/i.test(line))
+          hlsFail('Зашифрованный HLS не поддерживается');
+        if(/^#EXT-X-MEDIA:/i.test(line)&&/TYPE=(?:AUDIO|SUBTITLES|VIDEO)/i.test(line))
+          hlsFail('HLS с отдельными дорожками пока не поддерживается');
+        if(/^#EXT-X-STREAM-INF:/i.test(line)){
+          if(variant!==null||segments.length)hlsFail('Некорректный плейлист');
+          master=true;var b=/(?:^|[:,])BANDWIDTH=(\d+)/i.exec(line),r=/RESOLUTION=\d+x(\d+)/i.exec(line);
+          variant={bandwidth:b?Number(b[1]):0,height:r?Number(r[1]):0};return;
+        }
+        if(/^#EXTINF:/i.test(line)){
+          if(master||duration!==null)hlsFail('Некорректный плейлист');
+          duration=Number(line.slice(8).split(',')[0]);
+          if(!isFinite(duration)||duration<=0||duration>3600)hlsFail('Некорректная длительность');
+          return;
+        }
+        if(line==='#EXT-X-ENDLIST'){end=true;return;}
+        if(line.charAt(0)==='#')return;
+        if(master&&variant){variant.url=hlsUrl(line,base);variants.push(variant);variant=null;}
+        else if(!master&&duration!==null&&!end){segments.push({url:hlsUrl(line,base),duration:duration});duration=null;}
+        else hlsFail('Некорректный плейлист');
+        if(segments.length>10000||variants.length>64)hlsFail('Слишком большой плейлист');
+      });
+      if(master){
+        if(!variants.length||variant)hlsFail('Нет вариантов HLS');
+        variants.sort(function(a,b){return b.height-a.height||b.bandwidth-a.bandwidth;});
+        return {variant:variants[0].url};
+      }
+      if(!end||!segments.length||duration!==null)hlsFail('Поддерживаются только завершённые HLS-записи');
+      return {segments:segments};
+    }
+    function downloadHls(r,res,link,ctrl,guard,start){
+      if(!indexed())hlsFail('Для HLS нужен IndexedDB');
+      r.backend='idb';r.type='application/vnd.apple.mpegurl';r.total=0;
+      function resolve(response,base,depth){
+        return bounded(response,2*1024*1024,guard).then(function(blob){return blob.text();}).then(function(raw){
+          var p=parseHls(raw,base);
+          if(!p.variant)return p.segments;
+          if(depth>=2)hlsFail('Слишком много вложенных плейлистов');
+          return requestMedia(p.variant,ctrl).then(function(next){return resolve(next,p.variant,depth+1);});
+        });
+      }
+      return resolve(res,link,0).then(function(segments){
+        r.segmentTotal=segments.length;r.segmentDone=0;r.hls=[];
+        function next(){
+          guard();var i=r.segmentDone;if(i===segments.length)return;
+          var item=segments[i],remaining=IDB_MAX-r.bytes;
+          if(remaining<=0)hlsFail('Превышен лимит 2 ГБ');
+          return requestMedia(item.url,ctrl).then(function(response){
+            return bounded(response,Math.min(32*1024*1024,remaining),guard);
+          }).then(function(blob){
+            // Validate TS sync bytes before committing any segment.
+            if(blob.size<188||blob.size%188!==0)hlsFail('Поддерживаются только MPEG-TS сегменты');
+            return blob.slice(0,Math.min(blob.size,377)).arrayBuffer().then(function(buf){
+              var b=new Uint8Array(buf);
+              if(b[0]!==71||(b.length>188&&b[188]!==71)||(b.length>376&&b[376]!==71))
+                hlsFail('Сегмент не является MPEG-TS');
+              guard();return tx('readwrite',function(store){store.put(blob,[r.id,i]);});
+            }).then(function(){
+              r.bytes+=blob.size;r.hls.push(item.duration);r.segmentDone++;
+              r.speed=r.bytes/Math.max(1,(Date.now()-start)/1000);paint(false);return next();
+            });
+          });
+        }
+        return next();
+      });
+    }
+    function revokeOffline(){
+      if(offlineUrl)w.URL.revokeObjectURL(offlineUrl.split('#')[0]);offlineUrl='';
+      offlineParts.forEach(function(u){w.URL.revokeObjectURL(u);});offlineParts=[];
+    }
+    function hlsOffline(r){
+      if(!Array.isArray(r.hls)||!r.hls.length||r.hls.length>10000||
+        r.hls.some(function(d){return typeof d!=='number'||!isFinite(d)||d<=0||d>3600;}))
+        return Promise.reject(new Error('Invalid manifest'));
+      return openDb().then(function(db){return new Promise(function(resolve,reject){
+        var t=db.transaction('chunks','readonly'),req=t.objectStore('chunks').openCursor(range(r.id)),
+          parts=[],total=0;
+        t.onerror=t.onabort=function(){reject(t.error||new Error('Missing segments'));};
+        req.onsuccess=function(){
+          var c=req.result;if(!c)return;
+          if(c.key[1]!==parts.length||!(c.value instanceof w.Blob)||!c.value.size||
+            c.value.size>32*1024*1024||total+c.value.size>r.bytes||parts.length>=r.hls.length){
+            t.abort();return;
+          }
+          total+=c.value.size;parts.push(c.value);c.continue();
+        };
+        t.oncomplete=function(){
+          if(parts.length!==r.hls.length||total!==r.bytes)return reject(new Error('Incomplete HLS'));
+          try{
+            revokeOffline();
+            var lines=['#EXTM3U','#EXT-X-VERSION:3','#EXT-X-PLAYLIST-TYPE:VOD',
+              '#EXT-X-TARGETDURATION:'+Math.ceil(Math.max.apply(null,r.hls)),'#EXT-X-MEDIA-SEQUENCE:0'];
+            parts.forEach(function(blob,i){
+              var u=w.URL.createObjectURL(blob.slice(0,blob.size,'video/mp2t'));offlineParts.push(u);
+              lines.push('#EXTINF:'+r.hls[i]+',',u);
+            });
+            lines.push('#EXT-X-ENDLIST');
+            offlineUrl=w.URL.createObjectURL(new w.Blob([lines.join('\n')+'\n'],{type:'application/vnd.apple.mpegurl'}))+'#.m3u8';
+            resolve(offlineUrl);
+          }catch(e){revokeOffline();reject(e);}
+        };
+      });});
+    }
     function status(r){
       var s=({queued:'В очереди',active:'Скачивается',cancelling:'Отмена…',done:'Готово',cancelled:'Отменено',error:'Ошибка',interrupted:'Прервано'})[r.state]||'Неизвестно';
       if(r.state==='active'||r.state==='cancelling'){
-        s+=' · '+(r.total?Math.min(99,Math.floor(r.bytes*100/r.total))+'% · ':'')+size(r.bytes)+(r.total?' / '+size(r.total):'');
+        s+=' · '+(r.total?Math.min(99,Math.floor(r.bytes*100/r.total))+'% · ':r.segmentTotal?Math.min(99,Math.floor(r.segmentDone*100/r.segmentTotal))+'% · ':'')+size(r.bytes)+(r.total?' / '+size(r.total):'')+(r.segmentTotal?' · '+r.segmentDone+'/'+r.segmentTotal+' сегм.':'');
         if(r.speed>0)s+=' · '+size(r.speed)+'/с'+(r.total>r.bytes?' · ~'+Math.ceil((r.total-r.bytes)/r.speed/60)+' мин':'');
       }else if(r.state==='done')s+=' · '+size(r.bytes);
       return s+(r.reason?' · '+r.reason:'');
@@ -1912,7 +2059,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       var r=rows.filter(function(x){return x.state==='queued'&&links[x.id];})[0];if(!r)return;
       active=r;r.state='active';r.bytes=0;r.reason='';r.speed=0;
       var ctrl=new w.AbortController(),reader=null,writer=null,closed=false,cancel=false,start=Date.now(),
-          prefix=new Uint8Array(12),n=0,link=links[r.id],limit=r.backend==='idb'?IDB_MAX:MAX;delete links[r.id];
+          prefix=new Uint8Array(12),n=0,link=links[r.id],hlsMode=false,limit=r.backend==='idb'?IDB_MAX:MAX;delete links[r.id];
       r.abort=function(){cancel=true;r.state='cancelling';ctrl.abort();paint(true);};
       function fail(s){var e=new Error(s);e.safe=true;throw e;}
       function guard(){if(cancel)fail('Отменено');}
@@ -1920,7 +2067,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       Promise.resolve().then(function(){guard();return w.fetch(link,{mode:'cors',credentials:'omit',redirect:'error',
         referrerPolicy:'no-referrer',cache:'no-store',signal:ctrl.signal});})
       .then(function(res){
-        guard();if(!res.ok||res.status!==200||!res.body||!res.body.getReader)fail('Источник не отдаёт полный файл');
+        guard();if(!res.ok||res.status!==200||!res.body||!res.body.getReader)fail('Источник не отдаёт поток');
+        if(isHls(res,link)){hlsMode=true;return downloadHls(r,res,link,ctrl,guard,start);}
         r.type=mime(res.headers.get('Content-Type'));if(!r.type)fail('Нужен прямой MP4, WebM или MKV');
         r.total=Number(res.headers.get('Content-Length')||0);
         if(!isFinite(r.total)||r.total<0||r.total>limit)fail('Превышен лимит '+size(limit));
@@ -1931,7 +2079,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           guard();return writerFor(r);
         });
       })
-      .then(function(out){writer=out;
+      .then(function(out){if(hlsMode)return;writer=out;
         function next(){guard();return reader.read().then(function(p){
           guard();
           if(p.done){
@@ -1952,7 +2100,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         return Promise.resolve().then(function(){if(reader)return reader.cancel();}).catch(function(){})
           .then(function(){if(writer&&!closed)return writer.abort();}).catch(function(){})
           .then(function(){return remove(r);}).catch(function(){}).then(function(){
-            r.state=cancel?'cancelled':'error';r.bytes=0;r.speed=0;
+            r.state=cancel?'cancelled':'error';r.bytes=0;r.speed=0;r.hls=null;
             r.reason=cancel?'':e&&e.safe?e.message:e&&e.name==='QuotaExceededError'?'Недостаточно места':'Сеть, CORS или хранилище недоступны';
             save();note(cancel?'Capsule: отменено':'Capsule: '+r.reason);
           });
@@ -1960,7 +2108,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     }
     function enqueue(data){
       if(!supported()){note('Загрузки недоступны: WebView не поддерживает потоковую запись или хранилище');return false;}
-      init();var link=url(data&&data.url);if(!link){note('Нет прямого HTTPS-файла');return false;}
+      init();var link=url(data&&data.url);if(!link){note('Неподдерживаемая или небезопасная ссылка потока');return false;}
       var c=data.card||{},title=clean(c.title||c.name||data.title||'Видео');
       if(data.season&&data.episode)title+=' · S'+Number(data.season)+' E'+Number(data.episode);
       var key=clean(String(c.id||title)+'|'+String(data.season||0)+'|'+String(data.episode||0)+'|'+String(data.voice_name||'')+'|'+String(data.__capsuleQuality||data.quality_label||''));
@@ -1976,9 +2124,13 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function play(r){
       var p=String(L.Storage.field('player')||'inner');
       if(p!=='inner'&&p!=='lampa'){note('Для офлайн-видео выберите встроенный плеер Lampa');return;}
+      if(r.hls){
+        if(!w.Hls||!w.Hls.isSupported()){note('Для офлайн HLS нужен HLS.js');return;}
+        hlsOffline(r).then(function(u){var data={url:u,title:esc(r.title),hls_type:'hlsjs',isonline:false,iptv:false};L.Player.play(data);L.Player.playlist([data]);}).catch(function(){note('Офлайн HLS недоступен');});return;
+      }
       fileFor(r).then(function(f){
         if(!f.size||f.size!==r.bytes||!r.type)throw Error('missing');
-        if(offlineUrl)w.URL.revokeObjectURL(offlineUrl);
+        revokeOffline();
         offlineUrl=w.URL.createObjectURL(f.slice(0,f.size,r.type));
         var data={url:offlineUrl,title:esc(r.title),isonline:false,iptv:false};
         L.Player.play(data);L.Player.playlist([data]);
@@ -2020,7 +2172,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     }
     function button(btn,movie){var el=$('<div class="full-start__button selector cso-download-button">'+icon+'<span>Скачать</span></div>');
       el.on('hover:enter',function(){request(movie);});btn.after(el);menu();}
-    return {enqueue:enqueue,button:button,menu:menu,supported:supported,checks:{url:url,mime:mime,signature:signature}};
+    return {enqueue:enqueue,button:button,menu:menu,supported:supported,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls}};
   })(window,Lampa,$);
 
   function filmAutoLaunch(movie,onSeriesFallback,recovery,downloadOnly) {
@@ -9699,7 +9851,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.56',
+      version: '0.30.57',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -10155,7 +10307,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.56
+ * Capsule Online for Lampa 0.30.57
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
