@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.66 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.67 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.66' &&
+    if(window.__capsuleOnlineVersion!=='0.30.67' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.66';
+window.__capsuleOnlineVersion='0.30.67';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -1782,7 +1782,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
   // manifest assembly, proxying or third-party code/dependencies.
   var csoDownloads=(function(w,L,$){
     var KEY='capsule_downloads_v1',MAX=32*1024*1024*1024,rows=[],links=Object.create(null),
-        active=null,dir=null,idb=null,loaded=false,lastPaint=0,offlineRegistered=false,styleInstalled=false,dashboardRegistered=false,libraryRegistered=false,cardObserver=null,badgeTimer=0,failNotice='',dashboardRefresh=null;
+        active=null,dir=null,idb=null,loaded=false,lastPaint=0,offlineRegistered=false,styleInstalled=false,dashboardRegistered=false,libraryRegistered=false,cardObserver=null,badgeTimer=0,failNotice='',dashboardRefresh=null,catalogSetup=null,lastRequestAt=0;
     var IDB_MAX=2*1024*1024*1024,CHUNK=4*1024*1024,SEG_MAX=32*1024*1024;
     var icon='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>';
     function note(s){try{L.Noty.show(s);}catch(e){}}
@@ -2185,6 +2185,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         '.cso-op-message{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;max-width:80%;text-align:center;background:#0009;border-radius:.5em;padding:.8em 1.2em;opacity:0;pointer-events:none}.cso-op-message.cso-op-visible{opacity:1}.cso-op-queue{display:none;position:absolute;z-index:3;right:0;top:0;bottom:0;width:min(25em,92%);background:#1a1a1cf5;padding:1.1em;box-sizing:border-box;flex-direction:column;gap:.65em;box-shadow:-1em 0 3em #0007}.cso-op-queue-open .cso-op-queue,.cso-op-settings-open .cso-op-queue{display:flex}.cso-op-queue-open .cso-op-top,.cso-op-queue-open .cso-op-bottom,.cso-op-settings-open .cso-op-top,.cso-op-settings-open .cso-op-bottom{opacity:.3;pointer-events:none}.cso-op-queue-head{display:flex;align-items:center;gap:.6em;font-weight:600}.cso-op-queue-list{overflow:auto;min-height:0;flex:1}.cso-op-queue-item{display:flex;align-items:center;gap:.8em;padding:.7em .8em;margin-bottom:.3em;border:1px solid transparent;border-radius:.5em;background:#ffffff08}.cso-op-queue-item.focus{border-color:#fff;background:#ffffff1a}.cso-op-current{background:#ffffff13}.cso-op-queue-number{font-size:1.2em;font-weight:600;min-width:1.7em}.cso-op-queue-name{font-weight:550}.cso-op-queue-meta{font-size:.76em;opacity:.65;margin-top:.25em}',
         '@media(max-width:600px){.cso-download-dashboard,.cso-library,.cso-dl-screen{padding:.65em .8em}.cso-dash-title,.cso-library-title,.cso-dl-intro-title{font-size:1.3em}.cso-dl-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.38em}.cso-dl-tile{min-height:4.8em;padding:.55em}.cso-library-list{max-height:46vh}.cso-op-top{padding:.65em .7em 1.8em;gap:.4em}.cso-op-title{font-size:1.15em}.cso-op-bottom{padding:1.9em .75em .65em}.cso-op-actions{gap:.2em}.cso-op-group{gap:.1em}.cso-op-btn{min-width:2.1em;height:2.1em;padding:.3em}.cso-op-btn svg{width:1.25em;height:1.25em}.cso-op-main{min-width:2.65em;height:2.65em}.cso-op-main svg{width:1.65em;height:1.65em}.cso-op-btn.focus span{display:none}.cso-op-timeline{padding:.65em 0}}@media(prefers-reduced-motion:reduce){.cso-op-top,.cso-op-bottom,.cso-dl-fill{transition:none}}'
       ].join('');
+      css+='.cso-op .cso-op-native-panel{position:absolute;left:0;right:0;bottom:0;z-index:2;transition:opacity .2s,transform .2s}.cso-op-hidden .cso-op-native-panel{opacity:0;transform:translateY(.5em);pointer-events:none}.cso-op-queue-open .cso-op-native-panel,.cso-op-settings-open .cso-op-native-panel{opacity:.3;pointer-events:none}.cso-op .cso-op-native-panel .player-panel__timeline{position:relative}.cso-op .cso-op-native-seek{position:absolute;inset:-.5em 0;width:100%;height:calc(100% + 1em);margin:0;opacity:0;cursor:pointer;z-index:2}.cso-op-native-prev svg{width:1.5em;height:1.5em}.cso-op .cso-op-native-panel .cso-op-disabled{opacity:.25;pointer-events:none}.cso-dl-tile-title:empty,.cso-dl-tile-state:empty{display:none}.cso-dl-tile{min-height:4.1em;justify-content:center}.cso-dl-intro{padding-bottom:.75em;margin-bottom:.65em}.cso-dl-controls{margin-left:auto}.cso-dl-screen .cso-dl-section-label{margin-top:.85em}@media(max-width:600px){.cso-dl-controls{margin-left:0}.cso-dl-tile{min-height:3.8em}}';
       $('<style id="cso-download-style"></style>').text(css).appendTo('head');styleInstalled=true;
     }
     function orderedLocal(row,all){
@@ -2228,7 +2229,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         queueList=$('<div class="cso-op-queue-list"></div>'),
         hls=null,blobUrl='',generation=0,started=false,dead=false,activeScreen=false,queueOpen=false,
         hidden=false,hideTimer=0,lastSave=0,buttonPlay,prev,next,queueButton,seekDragging=false,
-        resumePending=0,failure=false,queue=[],index=-1,settingsOpen=false,autoNext=L.Storage.field('playlist_next')!==false;
+        resumePending=0,failure=false,queue=[],index=-1,settingsOpen=false,autoNext=L.Storage.field('playlist_next')!==false,
+        nativePanel=false,nativePosition=null,nativeBuffered=null,nativeNow=null,nativeEnd=null;
       var glyph={
         back:'<path d="m15 5-7 7 7 7"/>',play:'<path d="m9 5 12 7-12 7Z" fill="currentColor" stroke="none"/>',
         pause:'<path d="M9 5v14m6-14v14" stroke-width="3.5"/>',
@@ -2262,6 +2264,37 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       var queueBack=button('back','Закрыть очередь',closeQueue);
       var paneTitle=$('<div></div>').text('Плейлист');
       queuePane.append($('<div class="cso-op-queue-head"></div>').append(queueBack,paneTitle),queueList);
+      // Reuse the installed Lampa's own visual template at runtime. No
+      // upstream template source is redistributed, and no original Player
+      // events or globals are modified. Older Lampa builds keep our fallback.
+      try{
+        var panel=L.Template.get('player_panel',{}),pTimeline=panel.find('.player-panel__timeline').first(),
+          pPlay=panel.find('.player-panel__playpause').first(),pNext=panel.find('.player-panel__next').first(),
+          pList=panel.find('.player-panel__playlist').first(),pGroup=panel.find('.player-panel__playlist-buttons').first(),
+          pSettings=panel.find('.player-panel__settings,.player-panel__mobile-more'),
+          pFit=panel.find('.player-panel__fullscreen'),pPosition=panel.find('.player-panel__position').first(),
+          pBuffered=panel.find('.player-panel__peding').first(),pNow=panel.find('.player-panel__timenow').first(),
+          pEnd=panel.find('.player-panel__timeend').first();
+        if(panel.length!==1||!pTimeline.length||!pPlay.length||!pNext.length||!pList.length||
+          !pGroup.length||!pSettings.length||!pFit.length||!pPosition.length||!pBuffered.length||!pNow.length||!pEnd.length)
+          throw Error('Incomplete player panel');
+        panel.addClass('cso-op-native-panel panel--visible panel--paused');
+        panel.find('.player-panel__iptv,.player-panel__quality,.player-panel__flow,.player-panel__subs,.player-panel__tracks,.player-panel__playinfo,.player-panel__pip,.player-panel__volume,.player-panel__tstart,.player-panel__tend,.player-panel__rprev,.player-panel__rnext,.player-panel__time-touch-zone').remove();
+        panel.find('.player-panel__box-buttons').each(function(){if(!this.children.length)$(this).remove();});
+        pGroup.removeClass('hide');
+        var pPrev=panel.find('.player-panel__prev').first();
+        if(!pPrev.length){pPrev=$('<div class="button selector cso-op-native-prev"></div>').append($(svg('prev')),$('<div class="tooltip"></div>').text('Предыдущая серия'));pNext.before(pPrev);}
+        function nativeAction(node,label,fn){node.attr('aria-label',label).removeClass('hide').on('hover:enter',function(){wake(false);fn();});}
+        nativeAction(pPlay,'Воспроизвести',function(){if(failure){release();prepare();return;}if(video.paused)tryPlay();else video.pause();});
+        nativeAction(pNext,'Следующая серия',function(){step(1);});
+        nativeAction(pPrev,'Предыдущая серия',function(){step(-1);});
+        nativeAction(pList,'Плейлист',openQueue);
+        nativeAction(pSettings,'Настройки',openSettings);
+        nativeAction(pFit,'Масштаб',function(){var crop=root.hasClass('cso-op-crop');root.toggleClass('cso-op-crop',!crop);tell(crop?'Вписать в экран':'Заполнить экран',true);});
+        pTimeline.append(range.detach().addClass('cso-op-native-seek'));
+        bottom=panel;timeline=pTimeline;buttonPlay=pPlay;prev=pPrev;next=pNext;queueButton=pList;settings=pSettings;fit=pFit;
+        nativePosition=pPosition;nativeBuffered=pBuffered;nativeNow=pNow;nativeEnd=pEnd;nativePanel=true;
+      }catch(e){nativePanel=false;range.removeClass('cso-op-native-seek');if(!timeline[0].contains(range[0]))timeline.append(range);}
       root.append(video,top,message,bottom,queuePane);
       function tell(value,brief){
         if(dead)return;message.text(value||'').toggleClass('cso-op-visible',!!value);
@@ -2285,6 +2318,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         root.find('.cso-op-disabled').removeClass('selector').addClass('cso-op-disabled-selector');
         root.find('.cso-op-disabled-selector').not('.cso-op-disabled').addClass('selector').removeClass('cso-op-disabled-selector');
         L.Controller.collectionSet(container,false,true);
+        if(target&&(!target.isConnected||target.offsetParent===null||!$(target).hasClass('selector')))target=null;
         L.Controller.collectionFocus(target|| (queueOpen?queueBack[0]:buttonPlay[0]),container,true);
       }
       function wake(focus){
@@ -2309,7 +2343,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         });
         bindFocus(queueList.find('.cso-op-current')[0]||queueBack[0]);
       }
-      function closeQueue(){var wasSettings=settingsOpen;queueOpen=false;settingsOpen=false;root.removeClass('cso-op-queue-open cso-op-settings-open');wake(false);bindFocus(wasSettings?settings[0]:queueButton[0]);}
+      function closeQueue(){var wasSettings=settingsOpen;queueOpen=false;settingsOpen=false;root.removeClass('cso-op-queue-open cso-op-settings-open');wake(false);bindFocus(wasSettings?(settings.filter(':visible')[0]||settings[0]):queueButton[0]);}
       function openSettings(){
         settingsOpen=true;queueOpen=true;paneTitle.text('Настройки');root.removeClass('cso-op-queue-open').addClass('cso-op-settings-open');queueList.empty();clearTimeout(hideTimer);
         function setting(label,value,fn){var cell=$('<div class="selector cso-op-queue-item"></div>'),name=$('<div class="cso-op-queue-name"></div>').text(label),val=$('<div class="cso-op-queue-meta"></div>').text(value);cell.append($('<div></div>').append(name,val));cell.on('hover:enter',function(){val.text(fn());});queueList.append(cell);}
@@ -2323,9 +2357,11 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(!isFinite(d)||d<=0)d=row&&row.hls?row.hls.reduce(function(a,b){return a+b;},0):0;
         var pct=d?Math.max(0,Math.min(100,t*100/d)):0;
         if(!seekDragging){range.val(Math.round(pct*10));range[0].style.setProperty('--cso-pos',pct+'%');}
-        time.children().eq(0).text(offlineTime(t));time.children().eq(1).text(offlineTime(d));
+        if(nativePanel){nativeNow.text(offlineTime(t));nativeEnd.text(offlineTime(d));if(!seekDragging)nativePosition.css('width',pct+'%');}
+        else{time.children().eq(0).text(offlineTime(t));time.children().eq(1).text(offlineTime(d));}
         var buffered=t;try{for(var i=0;i<video.buffered.length;i++){if(video.buffered.start(i)<=t&&video.buffered.end(i)>=t){buffered=video.buffered.end(i);break;}}}catch(e){}
-        range[0].style.setProperty('--cso-buf',(d?Math.max(pct,Math.min(100,buffered*100/d)):0)+'%');
+        var buf=d?Math.max(pct,Math.min(100,buffered*100/d)):0;
+        range[0].style.setProperty('--cso-buf',buf+'%');if(nativePanel)nativeBuffered.css('width',buf+'%');
       }
       function savePosition(complete){
         if(!row||!started)return;
@@ -2340,8 +2376,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         catch(e){tell('Нажмите ▶ для запуска');}
       }
       function updatePlay(){
-        buttonPlay.find('svg').replaceWith($(svg(video.paused?'play':'pause')));
-        buttonPlay.find('span').text(video.paused?'Воспроизвести':'Пауза');
+        if(nativePanel)bottom.toggleClass('panel--paused',video.paused);
+        else{buttonPlay.find('svg').replaceWith($(svg(video.paused?'play':'pause')));buttonPlay.find('span').text(video.paused?'Воспроизвести':'Пауза');}
         buttonPlay.attr('aria-label',video.paused?'Воспроизвести':'Пауза');wake(false);
       }
       function release(){
@@ -2394,7 +2430,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         .on('ended',function(){if(!started)return;savePosition(true);if(!autoNext||!step(1)){tell('Просмотр завершён');wake(true);}})
         .on('error',function(){if(started&&video.error)fail('video','MEDIA_'+video.error.code);})
         .on('click',function(){wake(true);});
-      range.on('input',function(){seekDragging=true;wake(false);var p=Number(range.val())/10;range[0].style.setProperty('--cso-pos',p+'%');})
+      range.on('input',function(){seekDragging=true;wake(false);var p=Number(range.val())/10;range[0].style.setProperty('--cso-pos',p+'%');if(nativePanel)nativePosition.css('width',p+'%');})
         .on('change',function(){if(isFinite(video.duration)&&video.duration>0)video.currentTime=Math.max(0,Math.min(video.duration-.1,video.duration*Number(range.val())/1000));seekDragging=false;updateTime();});
       timeline.on('hover:enter',function(){wake(false);});
       root.on('mousemove touchstart',function(){if(hidden)wake(true);});
@@ -2404,7 +2440,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(!queueOpen&&timeline.hasClass('focus')&&(dir==='left'||dir==='right'))return seek(dir==='left'?-10:10);
         if(!queueOpen&&dir==='up'&&!timeline.hasClass('focus')){bindFocus(timeline[0]);return;}
         if(!queueOpen&&dir==='down'&&timeline.hasClass('focus')){bindFocus(buttonPlay[0]);return;}
-        if(w.Navigator&&typeof w.Navigator.move==='function')w.Navigator.move(dir);
+        if(typeof Navigator!=='undefined'&&typeof Navigator.move==='function')Navigator.move(dir);
       }
       function leave(){activeScreen=false;savePosition(false);release();root.detach();}
       this.create=function(){return anchor;};this.render=function(js){return js?anchor[0]:anchor;};
@@ -2583,8 +2619,9 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     }
     function openCatalog(movie){
       var title=clean(movie.title||movie.name||'Загрузки');
-      if(isEpisodeMedia(movie)){
-        resetTemplates();L.Component.add('capsuleamedia',component);
+      if(mediaSeries(movie)){
+        if(catalogSetup)catalogSetup();
+        if(!isEpisodeMedia(movie))movie=Object.assign({},movie,{__csoForceSeries:true});
         L.Activity.push({url:'',title:'Загрузки · '+title,component:'capsuleamedia',movie:movie,page:1,
           cso_simple_series:true,cso_download_mode:true,search:title,search_one:title,search_two:String(movie.original_title||movie.original_name||title)});
       }else filmAutoLaunch(movie,null,null,true);
@@ -2611,7 +2648,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       function action(label,fn,style){
         var b=$('<div class="selector cso-library-action"></div>').text(label);
         if(style)b.addClass(style);
-        b.on('hover:focus',function(){last=this;}).on('hover:enter',function(){if(!busy)fn();});toolbar.append(b);return b;
+        b.on('hover:focus',function(){last=this;}).on('hover:enter',function(){if(!busy){try{fn();}catch(e){busy=false;w.__capsuleDownloadLastError={stage:'manage',code:String(e&&e.name||'Error').slice(0,40)};hint.text('Не удалось выполнить действие · '+w.__capsuleDownloadLastError.code);}}});toolbar.append(b);return b;
       }
       function redraw(focusNow){
         if(dead)return;
@@ -2749,15 +2786,18 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function request(movie){
       if(!supported()){note('Скачивание недоступно: обновите Android System WebView');return;}
       var saved=forMovie(movie).some(function(r){return /^(done|queued|active|cancelling)$/.test(r.state);});
-      if(isEpisodeMedia(movie)&&!saved){openCatalog(movie);return;}
+      if(mediaSeries(movie)&&!saved){openCatalog(movie);return;}
       titleLibrary(movie,'manage');
     }
     function button(btn,movie){
       var el=$('<div class="full-start__button selector cso-download-button">'+icon+'<span>Скачать</span></div>');
       el.attr({'data-dl-media':mediaIdentity(movie),'data-dl-series':isEpisodeMedia(movie)?'1':'0'});
-      el.on('hover:enter',function(){request(movie);});btn.after(el);menu();refreshBadges();
+      el.on('hover:enter',function(){
+        var now=Date.now();if(now-lastRequestAt<450)return;lastRequestAt=now;
+        try{request(movie);}catch(e){w.__capsuleDownloadLastError={stage:'open',code:String(e&&e.name||'Error').slice(0,40)};note('Не удалось открыть загрузки · '+w.__capsuleDownloadLastError.code);}
+      });btn.after(el);menu();refreshBadges();
     }
-    return {enqueue:enqueue,button:button,menu:menu,supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls,validHls:validHls,localLoader:localLoader,progress:progress,exportSpec:exportSpec,exportTo:exportTo,orderedLocal:orderedLocal,offlineTime:offlineTime}};
+    return {enqueue:enqueue,button:button,menu:menu,setCatalogSetup:function(fn){catalogSetup=typeof fn==='function'?fn:null;},supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls,validHls:validHls,localLoader:localLoader,progress:progress,exportSpec:exportSpec,exportTo:exportTo,orderedLocal:orderedLocal,offlineTime:offlineTime}};
   })(window,Lampa,$);
 
   function filmAutoLaunch(movie,onSeriesFallback,recovery,downloadOnly) {
@@ -3860,8 +3900,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       var count=Object.keys(dlSelected).filter(function(k){return dlSelected[k]&&!dlSeasons[k.split(':')[0]];}).length;
       dlSubmit.text(dlBatch?'Подготовка '+dlBatch.added+' · стоп':
         'Скачать'+(count||seasons.length?' · '+[seasons.length?seasons.length+' сез.':'',count?count+' сер.':''].filter(Boolean).join(' + '):''));
-      dlMulti.text('Сезоны'+(seasons.length?' · '+seasons.length:''));
-      dlAll.text('Весь сезон');
+      if(dlMulti)dlMulti.text('Сезоны'+(seasons.length?' · '+seasons.length:''));
+      if(dlAll)dlAll.text('Весь сезон');
       scroll.body().find('.cso-dl-choose').each(function(){
         var cell=$(this),parent=cell.closest('.cso-dl-tile,.online-prestige--full'),key=parent.attr('data-cso-episode'),
             parts=String(key||'').split(':'),exists=csoDownloads.present(object.movie,Number(parts[0]),Number(parts[1])),
@@ -3869,7 +3909,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         parent.toggleClass('cso-dl-existing',exists).toggleClass('cso-dl-picked',picked);
         var saved=!!csoDownloads.findLocal(object.movie,Number(parts[0]),Number(parts[1]));
         cell.text(exists?'✓':picked?'✓':'');
-        parent.find('.cso-dl-tile-state').text(saved?'Загружено':exists?'В очереди':picked?'Выбрано':'Доступно');
+        parent.find('.cso-dl-tile-state').text(saved?'Сохранено':exists?'В очереди':picked?'Выбрано':'');
       });
       scroll.body().find('.cso-dl-season-chip').each(function(){
         var chip=$(this),n=Number(chip.attr('data-dl-season'));
@@ -3892,7 +3932,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function dlRender(owner,videos){
       var root=$('<div class="cso-dl-screen"></div>'),intro=$('<div class="cso-dl-intro"></div>'),
           title=$('<div class="cso-dl-intro-title"></div>').text(String(object.movie.title||object.movie.name||'Сериал')),
-          sub=$('<div class="cso-dl-intro-sub"></div>').text('Отметьте серии или целые сезоны, затем нажмите «Скачать».'),
+          sub=$('<div class="cso-dl-intro-sub"></div>').text('Выберите сезоны или отдельные серии'),
           strip=$('<div class="cso-dl-season-strip"></div>'),grid=$('<div class="cso-dl-grid"></div>'),
           seen=Object.create(null),season=Number(videos[0]&&videos[0].season)||owner.activeSeriesSeasonNumber();
       intro.append(title,sub);root.append(intro);
@@ -3915,7 +3955,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         var label=String(row.title||row.name||row.text||'').slice(0,120);
         tile.append($('<div class="cso-dl-tile-no"></div>').text(String(n).padStart(2,'0')),
           $('<span class="cso-dl-choose"></span>'),
-          $('<div class="cso-dl-tile-title"></div>').text(label||'Серия '+n),
+          $('<div class="cso-dl-tile-title"></div>').text(label&&!/^(?:серия|эпизод|episode)\s*\d+$/i.test(label)&&label!==String(n)?label:''),
           $('<div class="cso-dl-tile-state"></div>'));
         tile.on('hover:focus',function(){focus(this);}).on('hover:enter',function(){dlToggle(row);});
         grid.append(tile);
@@ -4892,8 +4932,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             b.on('hover:enter',fn).on('hover:focus',function(){last=b[0];lastFocusZone='download';});
             dlHeader.append(b);return b;
           }
-          dlMulti=action('Сезоны',function(){dlPickSeasons(_this);});
-          dlAll=action('Весь сезон',function(){dlToggleSeason(_this);});
+          // Whole-season selection lives in the grid; avoid duplicated dialogs.
+          dlMulti=null;dlAll=null;
           dlSubmit=action('Скачать',function(){dlStart(_this);},true);
           action('Удалить',function(){if(!dlBatch)csoDownloads.manage(object.movie,function(){dlUpdate();});});
           compactHead.append(dlHeader);
@@ -10619,7 +10659,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.66',
+      version: '0.30.67',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -10861,6 +10901,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       '<span>Capsule Online</span></div>';
     Lampa.Component.add('capsuleamedia', component); //то же самое
     resetTemplates();
+    csoDownloads.setCatalogSetup(function(){resetTemplates();Lampa.Component.add('capsuleamedia',component);});
 
     var lastOpenChoicesAt=0;
     window.__capsuleOpenSkazChoices=function(movie){
@@ -11077,7 +11118,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.66
+ * Capsule Online for Lampa 0.30.67
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
