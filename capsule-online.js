@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.59 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.60 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.59' &&
+    if(window.__capsuleOnlineVersion!=='0.30.60' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.59';
+window.__capsuleOnlineVersion='0.30.60';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -3527,6 +3527,137 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     this.__csoSimpleSeries=!!(object&&object.cso_simple_series&&
       isEpisodeMedia(object.movie));
     this.__csoManualView=!!(object&&object.cso_manual_screen);
+    var dlSelected=Object.create(null),dlSeasons=Object.create(null),dlVisible=[],dlBatch=null,
+        dlHeader=null,dlSubmit=null,dlAll=null,dlMulti=null,dlResolving=false,dlTimer=0;
+    function dlKey(row){return Number(row.season||0)+':'+Number(row.episode||0);}
+    function dlNumber(row){
+      var n=Number(row&&row.number)||0;
+      if(!n){var m=/(?:сезон|season)\s*[:№#-]?\s*(\d+)/i.exec(String(row&&row.title||''));n=m?Number(m[1]):0;}
+      return Number.isInteger(n)&&n>0&&n<=80?n:0;
+    }
+    function dlAvailable(row){return !!(row&&Number(row.season)>0&&Number(row.episode)>0&&
+      !csoDownloads.present(object.movie,row.season,row.episode));}
+    function dlUpdate(){
+      if(!object.cso_download_mode||!dlHeader)return;
+      var seasons=Object.keys(dlSeasons).filter(function(k){return dlSeasons[k];});
+      var count=Object.keys(dlSelected).filter(function(k){return dlSelected[k]&&!dlSeasons[k.split(':')[0]];}).length;
+      dlSubmit.text(dlBatch?'Подготовка '+dlBatch.added+' · стоп':
+        'Скачать'+(count||seasons.length?' · '+[seasons.length?seasons.length+' сез.':'',count?count+' сер.':''].filter(Boolean).join(' + '):''));
+      dlMulti.text('Сезоны'+(seasons.length?' · '+seasons.length:''));
+      dlAll.text('Весь сезон');
+      scroll.body().find('.cso-dl-choose').each(function(){
+        var cell=$(this),parent=cell.closest('.online-prestige--full'),key=parent.attr('data-cso-episode'),
+            parts=String(key||'').split(':'),exists=csoDownloads.present(object.movie,Number(parts[0]),Number(parts[1])),
+            picked=!exists&&!!(dlSeasons[parts[0]]||dlSelected[key]);
+        parent.toggleClass('cso-dl-existing',exists).toggleClass('cso-dl-picked',picked);
+        cell.text(exists?'↓':picked?'✓':'');
+      });
+    }
+    function dlToggle(row){
+      if(dlBatch||!dlAvailable(row))return;
+      var key=dlKey(row),season=String(Number(row.season));
+      if(dlSeasons[season]){
+        // Deselecting one episode turns a whole-season choice into explicit
+        // choices for the other currently verified playable episodes.
+        delete dlSeasons[season];
+        dlVisible.forEach(function(r){if(dlAvailable(r)&&String(Number(r.season))===season&&dlKey(r)!==key)dlSelected[dlKey(r)]=true;});
+        delete dlSelected[key];
+      }else if(dlSelected[key])delete dlSelected[key];
+      else dlSelected[key]=true;
+      dlUpdate();
+    }
+    function dlToggleSeason(owner){
+      if(dlBatch||!dlVisible.length)return;
+      var n=Number(dlVisible[0].season)||owner.activeSeriesSeasonNumber();
+      if(!n)return;
+      if(dlSeasons[n])delete dlSeasons[n];
+      else dlSeasons[n]=true;
+      Object.keys(dlSelected).forEach(function(k){if(k.split(':')[0]===String(n))delete dlSelected[k];});
+      dlUpdate();
+    }
+    function dlPickSeasons(owner){
+      if(dlBatch)return;
+      var seasons=filter_find.season||[];
+      var seen=Object.create(null),items=[];
+      seasons.forEach(function(row){
+        var n=dlNumber(row);if(!n||seen[n])return;seen[n]=true;
+        items.push({title:'Сезон '+n,checkbox:true,checked:!!dlSeasons[n],onCheck:function(item){
+          if(item.checked)dlSeasons[n]=true;else delete dlSeasons[n];
+          Object.keys(dlSelected).forEach(function(k){if(k.split(':')[0]===String(n))delete dlSelected[k];});
+          dlUpdate();
+        }});
+      });
+      if(!items.length){Lampa.Noty.show('Сезоны ещё загружаются');return;}
+      items.unshift({title:'Готово',done:true});
+      Lampa.Select.show({title:'Выберите сезоны',items:items,fullsize:true,onBack:function(){dlUpdate();Lampa.Controller.toggle('content');},
+        onSelect:function(i){if(i.done){dlUpdate();Lampa.Controller.toggle('content');}}});
+    }
+    function dlFinish(message){
+      var b=dlBatch;if(!b)return;dlBatch=null;dlResolving=false;clearTimeout(dlTimer);dlTimer=0;
+      dlUpdate();
+      if(!object.cso_download_mode||!b.owner||b.owner.__csoDead)return;
+      Lampa.Noty.show(message||('В очереди: '+b.added+(b.skipped?' · не добавлено: '+b.skipped:'')));
+    }
+    function dlAdvance(owner){
+      var b=dlBatch;if(!b||owner.__csoDead)return;
+      if(b.added>=32)return dlFinish('Добавлено '+b.added+' · лимит очереди. Оставшиеся серии можно добавить позже');
+      var season=b.seasons.shift();
+      if(!season)return dlFinish();
+      b.expected=season;dlResolving=false;
+      var current=dlVisible.length?Number(dlVisible[0].season):0;
+      if(current===season&&dlVisible.length)return dlRun(owner,dlVisible);
+      var index=(filter_find.season||[]).findIndex(function(row){return dlNumber(row)===season;});
+      if(index<0){b.skipped++;return dlAdvance(owner);}
+      clearTimeout(dlTimer);
+      dlTimer=setTimeout(function(){if(dlBatch===b&&!dlResolving)dlFinish('Подготовка сезона '+season+' не завершилась. В очереди: '+b.added);},45000);
+      if(!owner.csoSwitchSeason(index,true)){b.skipped++;clearTimeout(dlTimer);dlAdvance(owner);}
+    }
+    function dlRun(owner,videos){
+      var b=dlBatch;if(!b||dlResolving||owner.__csoDead||!videos.length||Number(videos[0].season)!==b.expected)return;
+      clearTimeout(dlTimer);dlResolving=true;
+      var seen=Object.create(null),targets=videos.filter(function(row){
+        var k=dlKey(row);if(seen[k]||!dlAvailable(row)||(!dlSeasons[b.expected]&&!dlSelected[k]))return false;
+        seen[k]=true;return true;
+      }),i=0;
+      function next(){
+        if(dlBatch!==b||owner.__csoDead)return;
+        if(b.added>=32){dlFinish('Добавлено '+b.added+' · лимит очереди. Оставшиеся серии можно добавить позже');return;}
+        if(i>=targets.length){delete dlSeasons[b.expected];dlResolving=false;dlUpdate();return dlAdvance(owner);}
+        var item=targets[i++],key=dlKey(item),settled=false;
+        function finish(ok){
+          if(settled)return;settled=true;clearTimeout(dlTimer);
+          if(dlBatch!==b||owner.__csoDead)return;
+          if(ok){b.added++;delete dlSelected[key];}else b.skipped++;
+          dlUpdate();setTimeout(next,0);
+        }
+        dlTimer=setTimeout(function(){finish(false);},35000);
+        try{owner.getFileUrl(item,function(json,details){
+          if(settled||dlBatch!==b||owner.__csoDead)return;
+          if(!json||!json.url)return finish(false);
+          details=details||{};
+          var data=owner.toPlayElement(item);
+          data.url=json.url;data.voice_name=details.__csoActualVoice||data.voice_name;
+          data.quality=csoResolvedStreamQuality(item,json,details);
+          data.quality_label=details.__csoActualHeight?String(details.__csoActualHeight)+'p':filmDeclaredQuality(json).label;
+          owner.orUrlReserve(data);
+          if(owner.setDefaultQuality(data)===false)return finish(false);
+          finish(csoDownloads.enqueue(data));
+        },false);}catch(e){finish(false);}
+      }
+      next();
+    }
+    function dlStart(owner){
+      if(dlBatch){dlFinish('Подготовка остановлена · уже добавленные загрузки продолжаются');return;}
+      var seasons=Object.keys(dlSeasons).filter(function(k){return dlSeasons[k];});
+      Object.keys(dlSelected).forEach(function(k){if(dlSelected[k])seasons.push(k.split(':')[0]);});
+      seasons=Array.from(new Set(seasons.map(Number))).filter(function(n){return n>0;}).sort(function(a,b){return a-b;});
+      if(!seasons.length){Lampa.Noty.show('Выберите серии или сезоны');return;}
+      Lampa.Select.show({title:'Скачать выбранное?',items:[{title:'Начать загрузку',subtitle:'До 32 заданий за один проход',yes:true},{title:'Отмена'}],
+        onBack:function(){Lampa.Controller.toggle('content');},onSelect:function(i){
+          Lampa.Controller.toggle('content');if(!i.yes)return;
+          dlBatch={owner:owner,seasons:seasons,expected:0,added:0,skipped:0};dlUpdate();dlAdvance(owner);
+        }});
+    }
     var sources = {};
     var last,lastFocusedEpisode='';
     var lastUpKeyAt=0,lastHelperFocusAt=0,lastFocusZone='episode',
@@ -4395,6 +4526,20 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       if(this.__csoSimpleSeries){
         var compactHead=$('<div class="cso-simple-head"></div>');
         compactHead.append(seasonButton);
+        if(object.cso_download_mode){
+          dlHeader=$('<div class="cso-dl-controls"></div>');
+          function action(text,fn,primary){
+            var b=$('<div class="selector cso-dl-action"></div>').text(text);
+            if(primary)b.addClass('cso-dl-action-primary');
+            b.on('hover:enter',fn).on('hover:focus',function(){last=b[0];lastFocusZone='download';});
+            dlHeader.append(b);return b;
+          }
+          dlMulti=action('Сезоны',function(){dlPickSeasons(_this);});
+          dlAll=action('Весь сезон',function(){dlToggleSeason(_this);});
+          dlSubmit=action('Скачать',function(){dlStart(_this);},true);
+          action('Удалить',function(){if(!dlBatch)csoDownloads.manage(object.movie,function(){dlUpdate();});});
+          compactHead.append(dlHeader);
+        }
         files.appendHead(compactHead);
       }else{
         filter.render().find('.filter--filter').first().before(seasonButton);
@@ -4404,7 +4549,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         var now=Date.now();
         if(now-lastSeasonTap<550)return;
         lastSeasonTap=now;
-        _this.showSeasonPicker();
+        if(!dlBatch)_this.showSeasonPicker();
       }
       seasonButton.on('hover:enter',seasonPress).on('click',seasonPress)
         .on('hover:focus',function(){
@@ -7223,8 +7368,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         this.doesNotAnswer(new Error('Нет видео с разрешённой озвучкой'));
         return;
       }
+      if(object.cso_download_mode){dlVisible=videos.slice();dlUpdate();if(dlBatch){var downloadOwner=this;setTimeout(function(){dlRun(downloadOwner,videos);},0);}}
       this.draw(videos, {
         onEnter: function onEnter(item, html) {
+          if(object.cso_download_mode){dlToggle(item);return;}
           var chosenPlayer=requestedPlayer;
           requestedPlayer='';
           if(!object.cso_download_mode&&csoDownloads.playLocal(object.movie,item.season,item.episode))return;
@@ -8109,53 +8256,32 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       seasonLabel=seasonLabel.replace(/^(?:сезон|season)\s*[:№#-]?\s*/i,'');
       seasonButton.find('div').text(seasonLabel.slice(0,25));
     };
+    this.csoSwitchSeason = function(index,force){
+      var self=this,seasons=filter_find.season||[],next=seasons[index],current=self.getChoice();
+      if(!next)return false;
+      if(current.season===index&&!force){Lampa.Controller.toggle('content');return true;}
+      var nativeVoice=self.__csoAutoNativeVoice,
+          keepNative=!!(nativeVoice&&!next.__csoVerified&&csoSafeAutoTarget(next.url)&&
+            (!nativeVoice.voiceId||csoRezkaTranslationId(next.url)===nativeVoice.voiceId));
+      self.__csoRecoveryEpoch=(Number(self.__csoRecoveryEpoch)||0)+1;
+      self.replaceChoice({season:index,voice:0,voice_url:keepNative?nativeVoice.voiceMenuUrl:'',
+        voice_name:keepNative?nativeVoice.voice:next.__csoVerified?next.voice||'':'',voice_manual:keepNative});
+      if(!keepNative)self.__csoAutoNativeVoice=null;
+      self.__csoActiveVerifiedSeason=next.__csoVerified?next:null;
+      self.updateSeasonButton();self.reset();
+      last=seasonButton&&seasonButton[0]||false;
+      self.request(next.url,!!next.__csoVerified);
+      var diag=window.__capsuleSeriesLastScan;
+      if(diag&&next.__csoVerified){diag.renderedVoice=next.voice||'';diag.renderedSource=next.source;}
+      Lampa.Controller.toggle('content');return true;
+    };
     this.showSeasonPicker = function(){
-      var self=this, seasons=filter_find.season||[];
-      if(!seasons.length){
-        Lampa.Noty.show('Доступные сезоны ещё загружаются');
-        return;
-      }
+      var self=this,seasons=filter_find.season||[];
+      if(!seasons.length){Lampa.Noty.show('Доступные сезоны ещё загружаются');return;}
       var selected=this.getChoice().season;
-      Lampa.Select.show({
-        title:'Сезон',
-        items:seasons.map(function(item,index){
-          return {title:item.title,index:index,selected:index===selected};
-        }),
+      Lampa.Select.show({title:'Сезон',items:seasons.map(function(item,index){return {title:item.title,index:index,selected:index===selected};}),
         onBack:function(){Lampa.Controller.toggle('content');},
-        onSelect:function(item){
-          if(!item || !seasons[item.index])return;
-          Lampa.Select.close();
-          var next=seasons[item.index], current=self.getChoice();
-          if(current.season===item.index){
-            Lampa.Controller.toggle('content');
-            return;
-          }
-          // Keep preferred studio by NAME across seasons, but never reuse
-          // the previous season's signed voice URL.
-          var nativeVoice=self.__csoAutoNativeVoice,
-              keepNative=!!(nativeVoice&&!next.__csoVerified&&
-                csoSafeAutoTarget(next.url)&&
-                (!nativeVoice.voiceId||
-                  csoRezkaTranslationId(next.url)===nativeVoice.voiceId));
-          self.__csoRecoveryEpoch=(Number(self.__csoRecoveryEpoch)||0)+1;
-          self.replaceChoice({season:item.index,voice:0,
-              voice_url:keepNative?nativeVoice.voiceMenuUrl:'',
-              voice_name:keepNative?nativeVoice.voice:
-                next.__csoVerified?next.voice||'':'',
-              voice_manual:keepNative});
-          if(!keepNative)self.__csoAutoNativeVoice=null;
-          self.__csoActiveVerifiedSeason=next.__csoVerified?next:null;
-          self.updateSeasonButton();
-           self.reset();
-           last=seasonButton&&seasonButton[0]||false;
-           self.request(next.url,!!next.__csoVerified);
-           var diag=window.__capsuleSeriesLastScan;
-           if(diag&&next.__csoVerified){
-             diag.renderedVoice=next.voice||'не указана';
-             diag.renderedSource=next.source;
-           }
-           Lampa.Controller.toggle('content');
-        }
+        onSelect:function(item){if(!item||!seasons[item.index])return;Lampa.Select.close();self.csoSwitchSeason(item.index,false);}
       });
     };
     this.filter = function(filter_items, choice) {
@@ -9364,6 +9490,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           var episodeKey=String(element.season||0)+':'+String(element.episode||index+1);
           html.attr('data-cso-episode',episodeKey);
           csoDownloads.markEpisode(html,object.movie,element.season,element.episode);
+          if(object.cso_download_mode){var exists=csoDownloads.present(object.movie,element.season,element.episode),picked=!exists&&!!(dlSeasons[Number(element.season)]||dlSelected[dlKey(element)]);html.toggleClass('cso-dl-existing',exists).toggleClass('cso-dl-picked',picked);html.find('.online-prestige__img').append($('<span class="cso-dl-choose"></span>').text(exists?'↓':picked?'✓':''));}
           var loader = html.find('.online-prestige__loader');
           var image = html.find('.online-prestige__img');
 		  if(object.balanser) image.hide();
@@ -9486,7 +9613,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             scheduleFocusScroll(focused);
           });
           if (params.onRender) params.onRender(element, html, data);
-          _this8.contextMenu({
+          if(!object.cso_download_mode)_this8.contextMenu({
             html: html,
             element: element,
             onFile: function onFile(call) {
@@ -9560,7 +9687,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           diag.catalogWaitMs=catalogWaitMs;
           diag.catalogTimedOut=catalogTimedOut;
         }
-        _this8.updateWatched();
+        if(!object.cso_download_mode)_this8.updateWatched();
+        dlUpdate();
         oldImages.forEach(function(img){
           if(!img)return;
           if(thumbnailObserver)thumbnailObserver.unobserve(img);
@@ -9914,6 +10042,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       this.loading(false);
     };
     this.noConnectToServer = function(er) {
+      if(dlBatch)dlFinish('Не удалось загрузить каталог сезона · добавлено '+dlBatch.added);
       if(!object.cso_download_mode&&window.navigator&&window.navigator.onLine===false&&csoDownloads.localSeries(object.movie))return;
       var self=this,html=Lampa.Template.get('lampac_does_not_answer',{}),
           denied=!!(er&&er.accsdb),
@@ -9956,6 +10085,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       Lampa.Controller.enable('content');
     };
     this.doesNotAnswer = function(er) {
+      if(dlBatch)dlFinish('Не удалось загрузить каталог сезона · добавлено '+dlBatch.added);
       var _this9 = this;
       this.reset();
       var html = Lampa.Template.get('lampac_does_not_answer', {
@@ -10025,6 +10155,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         return last&&last.isConnected!==false?last:null;
       }
       function moveSeriesVertical(direction){
+        if(object.cso_download_mode)return false;
         if(!isEpisodeMedia(object.movie))return false;
         var node=currentNode(),season=visibleSeason();
         if(!node)return false;
@@ -10098,7 +10229,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     this.pause = function() {};
     this.stop = function() {};
     this.destroy = function() {
-      this.__csoDead=true;
+      this.__csoDead=true;clearTimeout(dlTimer);dlBatch=null;dlResolving=false;
       catalogProgressClosed=true;
       if(catalogProgress){catalogProgress.remove();catalogProgress=null;}
       ++drawGeneration;
@@ -10123,7 +10254,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.59',
+      version: '0.30.60',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -10581,7 +10712,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.59
+ * Capsule Online for Lampa 0.30.60
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
