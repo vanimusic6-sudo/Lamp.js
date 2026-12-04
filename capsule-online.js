@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.76 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.77 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.76' &&
+    if(window.__capsuleOnlineVersion!=='0.30.77' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.76';
+window.__capsuleOnlineVersion='0.30.77';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -1863,7 +1863,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function size(n){n=Math.max(0,Number(n)||0);return n>=1073741824?(n/1073741824).toFixed(2)+' ГБ':n>=1048576?(n/1048576).toFixed(1)+' МБ':Math.round(n/1024)+' КБ';}
     function save(){
       try{w.localStorage.setItem(KEY,JSON.stringify(rows.map(function(r){
-        return {id:r.id,key:r.key,title:r.title,state:r.state,bytes:r.bytes,total:r.total,type:r.type,reason:r.reason,backend:r.backend,hls:r.state==='done'?r.hls:undefined,hlsBreaks:r.state==='done'?r.hlsBreaks:undefined,hlsMaps:r.state==='done'?r.hlsMaps:undefined,mediaId:r.mediaId,season:r.season,episode:r.episode,voice:r.voice,series:r.series,mediaTitle:r.mediaTitle,episodeTitle:r.episodeTitle,qualityLabel:r.qualityLabel,artPath:r.artPath};
+        return {id:r.id,key:r.key,title:r.title,state:r.state,bytes:r.bytes,total:r.total,type:r.type,reason:r.reason,backend:r.backend,hls:r.state==='done'?r.hls:undefined,hlsBreaks:r.state==='done'?r.hlsBreaks:undefined,hlsMaps:r.state==='done'?r.hlsMaps:undefined,mediaId:r.mediaId,season:r.season,episode:r.episode,voice:r.voice,series:r.series,mediaTitle:r.mediaTitle,episodeTitle:r.episodeTitle,qualityLabel:r.qualityLabel,artPath:r.artPath,posterPath:r.posterPath};
       })));return true;}catch(e){return false;}
     }
     function init(){if(loaded)return;loaded=true;
@@ -1871,7 +1871,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(!Array.isArray(a))return;
         rows=a.filter(function(r){return r&&/^[a-f0-9]{32}$/.test(r.id)&&typeof r.title==='string';}).slice(0,100).map(function(r){
           return {id:r.id,key:clean(r.key),title:clean(r.title),state:/^(done|cancelled|error)$/.test(r.state)?r.state:'interrupted',
-            bytes:Math.max(0,Number(r.bytes)||0),total:Math.max(0,Number(r.total)||0),type:r.type==='application/vnd.apple.mpegurl'?r.type:mime(r.type),reason:clean(r.reason),backend:r.backend==='idb'?'idb':'opfs',hls:Array.isArray(r.hls)&&r.hls.length<=10000?r.hls:null,hlsBreaks:r.hlsBreaks,hlsMaps:r.hlsMaps,mediaId:/^\d{1,15}$/.test(String(r.mediaId||''))?String(r.mediaId):'',season:Number(r.season)||0,episode:Number(r.episode)||0,series:r.series===true,voice:clean(r.voice),mediaTitle:clean(r.mediaTitle),episodeTitle:clean(r.episodeTitle),qualityLabel:clean(r.qualityLabel),artPath:localArtPath(r.artPath)};
+            bytes:Math.max(0,Number(r.bytes)||0),total:Math.max(0,Number(r.total)||0),type:r.type==='application/vnd.apple.mpegurl'?r.type:mime(r.type),reason:clean(r.reason),backend:r.backend==='idb'?'idb':'opfs',hls:Array.isArray(r.hls)&&r.hls.length<=10000?r.hls:null,hlsBreaks:r.hlsBreaks,hlsMaps:r.hlsMaps,mediaId:/^\d{1,15}$/.test(String(r.mediaId||''))?String(r.mediaId):'',season:Number(r.season)||0,episode:Number(r.episode)||0,series:r.series===true,voice:clean(r.voice),mediaTitle:clean(r.mediaTitle),episodeTitle:clean(r.episodeTitle),qualityLabel:clean(r.qualityLabel),artPath:localArtPath(r.artPath),posterPath:localArtPath(r.posterPath)};
         });
         rows.forEach(function(r){
           var p=r.key.split('|'),legacy=p.length>=5&&/^\d+$/.test(p[0])&&/^\d+$/.test(p[1])&&/^\d+$/.test(p[2]);
@@ -2391,6 +2391,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       css+='.cso-root .cso-simple-head .cso-dl-controls{display:flex;align-items:center;flex-wrap:wrap;margin:0;gap:.5em}.cso-root .cso-simple-head .cso-dl-toolbar-button{min-height:2.55em;margin:0;flex:0 0 auto;border:1px solid rgba(255,255,255,.17);border-radius:.75em;padding:.32em .85em;background:rgba(255,255,255,.065);display:inline-flex;align-items:center;gap:.45em;box-sizing:border-box;box-shadow:inset 0 1px 0 rgba(255,255,255,.055);transition:border-color .16s ease,background-color .16s ease}.cso-root .cso-simple-head .cso-dl-toolbar-button.focus{border-color:rgba(255,255,255,.88);background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 1px rgba(255,255,255,.65)}.cso-dl-toolbar-button>div:empty{display:none}.cso-dl-toolbar-button>div{opacity:.8}.cso-dl-unavailable{opacity:.45}.cso-root .capsule-season-button.cso-dl-season-selected{border-color:#fff;box-shadow:inset 0 0 0 1px #fff;background:#ffffff24}.cso-root .capsule-season-button.cso-dl-season-selected span:after{content:" ✓";margin-left:.15em}.cso-root .online-prestige.cso-dl-selectable.cso-dl-picked{background:rgba(255,255,255,.12);box-shadow:none}.cso-root .online-prestige.cso-dl-selectable.cso-dl-picked::after{content:""!important;display:block!important;position:absolute!important;inset:0!important;box-sizing:border-box!important;border:0!important;border-radius:inherit!important;box-shadow:inset 0 0 0 2px rgba(255,255,255,.92)!important;pointer-events:none!important;z-index:10!important}.cso-root .online-prestige.cso-dl-selectable.cso-dl-picked.focus::after{box-shadow:inset 0 0 0 2px #fff!important}.cso-dl-selectable .cso-dl-choose{position:absolute;top:.55em;right:.55em;z-index:9;width:1.5em;height:1.5em;display:flex;align-items:center;justify-content:center;border:1px solid #ffffff90;border-radius:50%;background:#111b;color:#fff;box-sizing:border-box;pointer-events:none}.cso-dl-selectable .cso-dl-choose.hide{display:none!important}.cso-dl-choose svg{width:1em;height:1em;display:none}.cso-dl-choose.cso-dl-checked{background:#fff;color:#111;border-color:#fff}.cso-dl-choose.cso-dl-checked svg{display:block}.cso-dl-choose.cso-dl-pending:after{content:"";width:.55em;height:.55em;border:1px solid #fff;border-top-color:transparent;border-radius:50%}.selectbox-item.cso-dl-season-choice{box-shadow:inset 0 0 0 2px #ffffff75;border-radius:.5em}.cso-dl-season-mark{margin-left:auto;padding:0 .6em;font-weight:700;flex:none}.cso-dl-season-mark.hide{display:none!important}@media(max-width:600px){.cso-root .cso-simple-head{flex-wrap:wrap}.cso-root .cso-simple-head .cso-dl-toolbar-button,.cso-root .cso-simple-head .capsule-season-button{padding:.32em .55em;min-height:2.55em}.cso-root .cso-simple-head .cso-dl-controls{gap:.35em}}';
       css+='.cso-saved-episode{position:static;flex:none;margin-left:.65em;background:transparent;color:inherit;box-shadow:none;padding:0;min-width:1.35em;width:1.35em;height:1.35em;opacity:.85}.cso-saved-episode svg{width:1.35em;height:1.35em}.cso-local-catalog{padding:.15em .65em;box-sizing:border-box;width:100%;height:100%;display:flex;flex-direction:column;min-height:0}.cso-local-toolbar{flex:none;flex-wrap:wrap}.cso-local-summary{opacity:.7;font-size:.84em;padding:.4em 0 .8em;flex:none}.cso-local-list{overflow:auto;min-height:0;flex:1;padding:0 .1em .8em;max-height:72vh}.cso-local-season{font-size:.9em;opacity:.75;padding:.65em .1em .45em;font-weight:600}.cso-root .cso-local-card{margin-bottom:.6em}.cso-local-card .cso-dl-meta{white-space:normal;overflow-wrap:anywhere;display:block}.cso-local-card .online-prestige__info{flex:1;min-width:0}.cso-local-card .cso-dl-track{margin-top:0}.cso-local-card .online-prestige__quality:empty{display:none}@media(max-width:600px){.cso-local-catalog{padding:.1em .35em}.cso-local-list{max-height:62vh}}';
       css+='.cso-root .cso-simple-head .cso-dl-toolbar-button,.cso-root .cso-simple-head .capsule-season-button{font-size:inherit;font-weight:550;min-height:2.55em;border-radius:.75em;box-shadow:none}.cso-root .cso-simple-head .cso-dl-toolbar-button.focus,.cso-root .cso-simple-head .capsule-season-button.focus{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.88);box-shadow:none}.cso-root .cso-simple-head .cso-dl-toolbar-button>div{font-size:.84em;opacity:.65}.cso-root .cso-dl-selectable .cso-dl-choose{top:.42em;right:.42em;width:1.4em;height:1.4em;background:rgba(18,18,20,.72);border-color:rgba(255,255,255,.5);transition:background-color .15s ease,border-color .15s ease}.cso-root .cso-dl-selectable .cso-dl-choose.cso-dl-checked{background:#f2f2f2;color:#181818;border-color:#f2f2f2}.cso-root .online-prestige.cso-dl-selectable.cso-dl-picked::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.72)!important}.cso-root .online-prestige.cso-dl-selectable.cso-dl-picked.focus::after{box-shadow:inset 0 0 0 2px #fff!important}.cso-root .capsule-season-button.cso-dl-season-selected{box-shadow:none;border-color:rgba(255,255,255,.8)}.cso-local-catalog{padding:.15em .65em}.cso-local-summary{font-size:.85em;opacity:.65;padding:.55em 0 .8em}.cso-local-list{padding:.1em .1em .8em}.cso-local-card .cso-dl-track,.cso-dash-task .cso-dl-track{height:.2em;background:#ffffff25}.cso-local-card .cso-dl-fill,.cso-dash-task .cso-dl-fill{background:currentColor}.cso-download-dashboard{max-width:none;padding:.2em .65em}.cso-dash-hero{padding:.15em 0 .7em;margin-bottom:.65em;border:0}.cso-dash-title{font-size:1.25em;font-weight:600}.cso-dash-task{border-radius:.75em;background:rgba(255,255,255,.055);padding:.8em 1em}.cso-dash-back{min-height:2.55em;border-radius:.75em;background:rgba(255,255,255,.065);border-color:rgba(255,255,255,.17);font-weight:550}.cso-dash-back.focus{background:rgba(255,255,255,.13);color:inherit;border-color:rgba(255,255,255,.88);box-shadow:none}@media(prefers-reduced-motion:reduce){.cso-root .cso-dl-choose{transition:none}}';
+      css+='.cso-root.cso-local-catalog{padding:.4em .65em;max-width:none;margin:0;gap:0}.cso-root .cso-local-heading{font-weight:650;font-size:1.45em;line-height:1.25;margin:.1em 0 .65em;overflow-wrap:anywhere}.cso-root .cso-local-toolbar{gap:.45em;min-height:2.55em;padding:0 0 .25em}.cso-root .cso-local-toolbar .cso-local-button{display:inline-flex;align-items:center;gap:.45em;min-height:2.55em;max-width:100%;padding:.4em .75em;line-height:1.2;border-radius:.75em}.cso-local-button>svg,.cso-local-row-icon>svg{width:1.15em;height:1.15em;flex:none;display:block}.cso-local-button>span{white-space:nowrap}.cso-root .cso-local-toolbar .cso-local-button.cso-local-active{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.34)}.cso-root .cso-local-toolbar .cso-local-button.focus{border-color:rgba(255,255,255,.95);background:rgba(255,255,255,.19)}.cso-root .cso-local-summary{padding:.4em 0 .75em;line-height:1.35}.cso-root .cso-local-list{max-height:72vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;min-height:0;padding:.12em .16em .9em}.cso-root .cso-local-list .online-prestige{margin:0 0 .55em;min-height:5.9em}.cso-root .cso-local-card .online-prestige__body{display:flex;flex-direction:column;justify-content:center;gap:.45em;padding:.8em 1em;min-width:0}.cso-root .cso-local-card .online-prestige__head{align-items:center;gap:.6em}.cso-root .cso-local-card .online-prestige__title{font-size:1.15em;line-height:1.3;min-width:0}.cso-root .cso-local-card .online-prestige__time:empty,.cso-root .cso-local-card .online-prestige__timeline:empty,.cso-root .cso-local-card .online-prestige__quality:empty{display:none}.cso-root .cso-local-card .online-prestige__timeline{margin:0}.cso-root .cso-local-card .online-prestige__footer{gap:.55em;align-items:center}.cso-root .cso-local-card .online-prestige__quality{font-size:.87em;flex:none;padding:0}.cso-root .cso-local-card .online-prestige__info{min-width:0;flex:1;font-size:.86em;white-space:normal;overflow-wrap:anywhere}.cso-root .cso-local-card .cso-saved-episode,.cso-root .cso-local-row-icon{display:flex;align-items:center;justify-content:center;flex:none;width:1.35em;height:1.35em;margin:0;opacity:.85}.cso-root .cso-local-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff55;z-index:1;pointer-events:none}.cso-root .cso-local-placeholder svg{width:2em;height:2em}.cso-root .cso-poster-ready .cso-local-placeholder,.cso-root .cso-local-card .online-prestige__img:has(.online-prestige__episode-number) .cso-local-placeholder{display:none}.cso-root .cso-local-card .online-prestige__img>img{z-index:1}.cso-root .cso-local-empty{min-height:8em;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.7em;text-align:center;opacity:.65;font-size:.95em;padding:1em}.cso-local-empty svg{width:2.4em;height:2.4em}.cso-root .cso-local-season{padding:.6em 0 .45em;margin:0;opacity:.75}.cso-root .cso-local-card .cso-dl-choose{z-index:5}.cso-root .cso-local-card .cso-dl-track{margin:0}.cso-download-button svg{width:1.65em;height:1.65em;flex:none}.cso-download-menu .menu__ico svg{width:100%;height:100%;display:block}.cso-op .cso-op-btn,.cso-op .cso-op-queue-item{border-radius:.65em}.cso-op .cso-op-queue-item.focus{box-shadow:inset 0 0 0 1px #fff}.cso-op .cso-op-queue-head{min-height:2.65em}.cso-op .cso-op-queue-meta{line-height:1.35}.cso-op .cso-op-btn svg{display:block}@media(max-width:660px){.cso-root.cso-local-catalog{padding:.3em .35em}.cso-root .cso-local-heading{font-size:1.25em}.cso-root .cso-local-toolbar{gap:.32em}.cso-root .cso-local-toolbar .cso-local-button{padding:.38em .5em;gap:.3em;font-size:.86em}.cso-root .cso-local-list{max-height:64vh}.cso-root .cso-local-card .online-prestige__body{padding:.65em .72em;gap:.4em}.cso-root .cso-local-card .online-prestige__title{font-size:1.02em}.cso-root .cso-local-card .online-prestige__info{font-size:.8em}}';
       $('<style id="cso-download-style"></style>').text(css).appendTo('head');styleInstalled=true;
     }
     function orderedLocal(row,all){
@@ -2838,9 +2839,30 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       // Card builds normalize title/release_date for TV items.
       return !!(c.original_name||c.first_air_date||isEpisodeMedia(c));
     }
+    function localGroupKey(r){
+      return r.mediaId?(r.series?'t:':'m:')+r.mediaId:'r:'+r.id;
+    }
+    function localGroups(items){
+      var map=Object.create(null);
+      items.forEach(function(r){
+        var key=localGroupKey(r);
+        if(!map[key])map[key]={key:key,series:r.series,title:r.mediaTitle||r.title,rows:[],bytes:0,art:'',poster:''};
+        var g=map[key];g.rows.push(r);g.bytes+=Math.max(0,Number(r.bytes)||0);
+        if(!g.art)g.art=localArtPath(r.artPath);
+        if(!g.poster)g.poster=localArtPath(r.posterPath);
+      });
+      return Object.keys(map).map(function(k){return map[k];}).reverse();
+    }
+    function localGroupMovie(g){
+      var r=g.rows[0];
+      return {id:r.mediaId||'',title:g.title,name:g.title,media_type:g.series?'tv':'movie',
+        poster_path:g.poster||g.art,backdrop_path:g.art,__csoLocalRow:r.mediaId?'':r.id};
+    }
     function forMovie(c){
       init();var id=mediaIdentity(c),series=mediaSeries(c);
-      return id?rows.filter(function(r){return r.mediaId===id&&r.series===series;}):[];
+      if(id)return rows.filter(function(r){return r.mediaId===id&&r.series===series;});
+      var key=String(c&&c.__csoLocalRow||'');
+      return /^[a-f0-9]{32}$/.test(key)?rows.filter(function(r){return !r.mediaId&&r.id===key&&r.series===series;}):[];
     }
     function allowedLocal(r){
       try{return r.state==='done'&&!filmVoiceBlocked(r.voice)&&
@@ -2953,6 +2975,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       return localArtPath(ep&&ep.still_path)||localArtPath(movie.backdrop_path)||localArtPath(movie.poster_path);
     }
     function openCatalog(movie){
+      if(w.navigator&&w.navigator.onLine===false){note('Для новых загрузок нужен интернет');return;}
       var title=clean(movie.title||movie.name||'Загрузки');
       if(mediaSeries(movie)){
         if(catalogSetup)catalogSetup();
@@ -2966,6 +2989,38 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       if(!libraryRegistered){L.Component.add('capsuletitledownloads',TitleDownloads);libraryRegistered=true;}
       L.Activity.push({component:'capsuletitledownloads',title:'Загрузки',movie:movie,cso_library_mode:mode||'manage',page:1});
     }
+    var localGlyphs={
+      back:'<path d="m15 5-7 7 7 7"/>',play:'<path d="m9 5 12 7-12 7Z" fill="currentColor" stroke="none"/>',
+      add:'<path d="M12 5v14M5 12h14"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>',
+      all:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
+      movie:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14m10-14v14M3 9h4m-4 6h4m10-6h4m-4 6h4"/>',
+      series:'<rect x="5" y="7" width="16" height="13" rx="2"/><path d="M3 16V5a2 2 0 0 1 2-2h12m-6 8 5 3-5 3Z"/>',
+      queue:'<path d="M4 5h16M4 11h10M4 17h6m6-3v7m-3-3 3 3 3-3"/>',
+      settings:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="#252525"/><circle cx="15" cy="12" r="2" fill="#252525"/><circle cx="10" cy="18" r="2" fill="#252525"/>',
+      close:'<path d="m6 6 12 12M18 6 6 18"/>',next:'<path d="m9 5 7 7-7 7"/>',check:'<path d="m5 12 4 4 10-10"/>'
+    };
+    function localGlyph(k){
+      return $('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>').append($(localGlyphs[k]||localGlyphs.all));
+    }
+    function localButton(label,key,glyph,fn){
+      var b=$('<div class="simple-button simple-button--filter selector cso-dl-toolbar-button cso-local-button" role="button"><span></span><div></div></div>');
+      b.attr({'data-local-action':key,'aria-label':label});b.find('span').text(label);
+      if(glyph)b.prepend(localGlyph(glyph));
+      b.on('hover:enter',fn);return b;
+    }
+    function localThumb(image,art,series,number){
+      image.addClass('cso-episode-art cso-poster-pending');image.find('.online-prestige__loader').remove();
+      var fallback=$('<div class="cso-local-placeholder"></div>').append(localGlyph(series?'series':'movie'));
+      image.append(fallback);
+      if(number)image.append($('<div class="online-prestige__episode-number"></div>').text(String(number).padStart(2,'0')));
+      var img=image.find('img')[0],safe=localArtPath(art);
+      if(img&&safe&&(!w.navigator||w.navigator.onLine!==false)){
+        img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+        img.onload=function(){image.removeClass('cso-poster-pending').addClass('cso-poster-ready online-prestige__img--loaded');};
+        img.onerror=function(){img.onload=img.onerror=null;img.removeAttribute('src');};
+        img.src='https://image.tmdb.org/t/p/w300'+safe;
+      }
+    }
     function TitleDownloads(object){
       var movie=object.movie||{},mode=object.cso_library_mode==='play'?'play':object.cso_library_mode==='delete'?'delete':'manage',
         selected=Object.create(null),root=$('<div class="cso-root cso-local-catalog"></div>'),
@@ -2973,7 +3028,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         summary=$('<div class="cso-local-summary"></div>'),list=$('<div class="cso-local-list"></div>'),
         busy=false,confirm=false,dead=false,activeScreen=false,last=null,signature='',seasonFilter=0,confirmIds=[];
       if(catalogSetup)catalogSetup();
-      root.append(head,summary,list);
+      root.append($('<div class="cso-local-heading"></div>').text(movie.title||movie.name||'Загрузки'),head,summary,list);
       function data(){return forMovie(movie).filter(function(r){return mode==='play'?allowedLocal(r):removable(r);})
         .sort(function(a,b){return a.season-b.season||a.episode-b.episode;});}
       function focus(target){
@@ -2982,9 +3037,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         L.Controller.collectionFocus(target&&target.isConnected?target:head.find('.selector')[0],root,true);
       }
       function action(label,fn,key,extra){
-        var b=$('<div class="simple-button simple-button--filter selector cso-dl-toolbar-button"><span></span><div></div></div>');
-        b.attr('data-local-action',key||label);b.find('span').text(label);if(extra)b.children('div').text(extra);
-        b.on('hover:focus',function(){last=this;}).on('hover:enter',function(){if(!busy)fn();});head.append(b);return b;
+        var symbols={back:'back',season:'series',play:'play',add:'add',selected:'trash',all:'trash',confirm:'check',cancel:'close',manage:'settings'};
+        var b=localButton(label,key||label,symbols[key],function(){if(!busy)fn();});
+        if(extra)b.children('div').text(extra);
+        b.on('hover:focus',function(){last=this;});head.append(b);return b;
       }
       function selectedRows(all){return all.filter(function(r){return selected[r.id];});}
       function rowKey(r){return r.id+':'+r.state;}
@@ -2997,9 +3053,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           var items=[{title:'Все сезоны',value:0,selected:!seasonFilter}].concat(seasons.map(function(n){return {title:'Сезон '+n,value:n,selected:seasonFilter===n};}));
           L.Select.show({title:'Сезон',items:items,onSelect:function(i){seasonFilter=i.value;redraw(true);L.Controller.toggle('content');},onBack:function(){L.Controller.toggle('content');}});
         },'season',seasonFilter?String(seasonFilter):'Все');
+        if(!confirm&&mode==='play'&&all.length)action('Управление',function(){titleLibrary(movie,'manage');},'manage');
         if(!confirm&&mode==='manage'){
           if(all.some(allowedLocal))action('Смотреть',function(){if(mediaSeries(movie))titleLibrary(movie,'play');else play(all.find(allowedLocal));},'play');
-          if(mediaSeries(movie)||!all.length)action(mediaSeries(movie)?'Добавить серии':'Скачать',function(){openCatalog(movie);},'add');
+          if(mediaIdentity(movie)&&(!w.navigator||w.navigator.onLine!==false)&&(mediaSeries(movie)||!all.length))action(mediaSeries(movie)?'Добавить серии':'Скачать',function(){openCatalog(movie);},'add');
         }
         if(!confirm&&mode!=='play'&&all.length){
           action('Удалить выбранное',function(){
@@ -3033,19 +3090,11 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         var cell=L.Template.get('lampac_prestige_full',{title:'',time:'',info:'',quality:''}),
           image=cell.find('.online-prestige__img'),art=localCardArt(r,movie);
         cell.addClass('cso-dl-selectable cso-local-card').attr({'data-library-id':r.id,'data-cso-download-id':r.id});
-        cell.find('.online-prestige__title').text(r.series?(r.episodeTitle||'Серия '+r.episode):(r.mediaTitle||r.title));
-        cell.find('.online-prestige__time').text(r.series?'Сезон '+r.season:'');
+        cell.find('.online-prestige__title').text(r.series?savedEpisodeTitle(r):(r.mediaTitle||r.title));
+        cell.find('.online-prestige__time').text('');
         cell.find('.online-prestige__info').addClass('cso-dl-meta').text(r.state==='done'?savedDetails(r):status(r));
         cell.find('.online-prestige__quality').text(r.state==='done'?'':r.qualityLabel||'');
-        image.addClass('cso-episode-art cso-poster-pending');image.find('.online-prestige__loader').remove();
-        image.append($('<div class="online-prestige__episode-number"></div>').text(r.series?String(r.episode).padStart(2,'0'):''));
-        var img=image.find('img')[0];
-        if(img&&art&&(!w.navigator||w.navigator.onLine!==false)){
-          img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
-          img.onload=function(){image.removeClass('cso-poster-pending').addClass('cso-poster-ready');};
-          img.onerror=function(){img.onload=img.onerror=null;img.removeAttribute('src');};
-          img.src='https://image.tmdb.org/t/p/w300'+art;
-        }
+        localThumb(image,art,r.series,r.series?r.episode:0);
         if(mode!=='play')image.append($('<span class="cso-dl-choose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span>'));
         if(r.state==='done')cell.find('.online-prestige__footer').append($('<span class="cso-saved-episode" aria-label="Загружено"></span>').append($(icon)));
         else{
@@ -3108,7 +3157,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       var r={id:id,key:key,title:clean(title),state:'queued',bytes:0,total:0,type:'',reason:'',backend:backend()};
       r.mediaId=mediaIdentity(c);r.series=mediaSeries(c)||Number(data.season)>0;
       r.season=Number(data.season)||0;r.episode=Number(data.episode)||0;
-      r.voice=clean(data.voice_name);r.mediaTitle=clean(c.title||c.name||data.title);r.episodeTitle=r.series?clean(data.title):'';r.qualityLabel=clean(data.quality_label||data.__capsuleQuality);r.downloadHeight=[360,480,576,720,1080,1440,2160,4320].indexOf(data.downloadHeight)>=0?data.downloadHeight:0;r.artPath=localArtPath(data.thumbnail)||localArtPath(data.poster)||localArtPath(c.backdrop_path)||localArtPath(c.poster_path);
+      r.voice=clean(data.voice_name);r.mediaTitle=clean(c.title||c.name||data.title);r.episodeTitle=r.series?clean(data.title):'';r.qualityLabel=clean(data.quality_label||data.__capsuleQuality);r.downloadHeight=[360,480,576,720,1080,1440,2160,4320].indexOf(data.downloadHeight)>=0?data.downloadHeight:0;r.artPath=localArtPath(data.thumbnail)||localArtPath(data.poster)||localArtPath(c.backdrop_path)||localArtPath(c.poster_path);r.posterPath=localArtPath(c.poster_path)||localArtPath(c.poster);
       rows.push(r);if(!save()){rows.pop();note('Хранилище недоступно');return false;}
       links[id]=link;note('Capsule: добавлено в загрузки');paint(true);pump();return true;
     }
@@ -3121,56 +3170,137 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       catch(e){note('Не удалось открыть офлайн-плеер');}
     }
     function Dashboard(){
-      installDownloadStyle();init();
-      var root=$('<div class="cso-root cso-download-dashboard"></div>'),hero=$('<div class="cso-dash-hero"></div>'),
-        title=$('<div class="cso-dash-title"></div>').text('Загрузки'),summary=$('<div class="cso-dash-summary"></div>'),
-        list=$('<div class="cso-dash-list"></div>'),back=$('<div class="selector cso-dash-back">Назад</div>');
-      hero.append(title,summary);root.append(hero,list,back);
-      function redraw(){
-        var saved=rows.filter(function(r){return r.state==='done';}),
-          work=rows.filter(function(r){return /^(active|queued|cancelling)$/.test(r.state);});
-        summary.text(saved.length+' сохранено · '+size(saved.reduce(function(a,r){return a+r.bytes;},0))+' на устройстве');
-        list.empty();
-        if(!work.length)list.append($('<div class="cso-dash-empty"></div>').text('Нет активных загрузок'));
-        work.forEach(function(r){
-          var card=$('<div class="cso-dash-task"></div>').attr('data-cso-download-id',r.id),
-            name=$('<div class="cso-dl-name"></div>').text(r.title+(r.qualityLabel?' · '+r.qualityLabel:'')),
-            meta=$('<div class="cso-dl-meta"></div>').text(status(r)),
-            track=$('<div class="cso-dl-track"><div class="cso-dl-fill"></div></div>');
-          track.find('.cso-dl-fill').css('width',progress(r)+'%');card.append(name,meta,track);list.append(card);
-        });
-        if(failNotice)list.append($('<div class="cso-dash-empty"></div>').text('Последняя ошибка: '+failNotice));
-        list.append($('<div class="cso-dash-hint"></div>').text('Сохранённые фильмы и серии доступны в их карточках. Управление — через кнопку загрузки.'));
+      installDownloadStyle();init();if(catalogSetup)catalogSetup();
+      var root=$('<div class="cso-root cso-local-catalog cso-download-dashboard"></div>'),
+        heading=$('<div class="cso-local-heading"></div>').text('Загрузки'),
+        head=$('<div class="cso-simple-head cso-local-toolbar"></div>'),
+        summary=$('<div class="cso-local-summary"></div>'),
+        list=$('<div class="cso-local-list cso-dash-list"></div>'),
+        tab='all',manageMode=false,last=null,activeScreen=false,dead=false;
+      root.append(heading,head,summary,list);
+      function focus(target){
+        if(!activeScreen||dead)return;
+        L.Controller.collectionSet(root,false,true);
+        var first=list.find('.selector')[0]||head.find('.selector')[0];
+        L.Controller.collectionFocus(target&&target.isConnected?target:first,root,true);
       }
-      back.on('hover:enter',function(){L.Activity.backward();});
+      function attach(node,key,fn){
+        node.attr('data-cso-dash-key',key).on('hover:focus',function(){
+          last=this;if(list[0].contains(this))try{this.scrollIntoView({block:'nearest'});}catch(e){}
+        });
+        if(fn)node.on('hover:enter',fn);
+        return node;
+      }
+      function redraw(){
+        if(dead)return;
+        var saved=rows.filter(function(r){return r.state==='done';}),
+          work=rows.filter(function(r){return /^(active|queued|cancelling)$/.test(r.state);}),
+          groups=localGroups(saved),oldKey=last&&$(last).attr('data-cso-dash-key'),offset=list.scrollTop();
+        head.empty();list.empty();
+        function tabButton(label,key,glyph){
+          var b=localButton(label,key,glyph,function(){tab=key;manageMode=false;redraw();});
+          b.toggleClass('cso-local-active',tab===key).attr('aria-pressed',tab===key?'true':'false');
+          if(key==='queue'&&work.length)b.children('div').text(String(work.length));
+          head.append(attach(b,'tab:'+key));
+        }
+        head.append(attach(localButton('Назад','back','back',function(){L.Activity.backward();}),'back'));
+        tabButton('Все','all','all');tabButton('Фильмы','movie','movie');tabButton('Сериалы','series','series');tabButton('Очередь','queue','queue');
+        if(tab!=='queue'&&groups.length){
+          var m=localButton(manageMode?'Готово':'Управление','manage',manageMode?'check':'settings',function(){manageMode=!manageMode;redraw();});
+          m.toggleClass('cso-local-active',manageMode).attr('aria-pressed',manageMode?'true':'false');head.append(attach(m,'manage'));
+        }
+        summary.text((w.navigator&&w.navigator.onLine===false?'Без интернета · ':'')+
+          (tab==='queue'?work.length+' в очереди':groups.length+' сохранено · '+size(saved.reduce(function(a,r){return a+r.bytes;},0)))+
+          (manageMode?' · выберите фильм или сериал':''));
+        function open(g,forceManage){
+          var movie=localGroupMovie(g),playable=g.rows.filter(allowedLocal);
+          if(forceManage||!playable.length)titleLibrary(movie,'manage');
+          else if(g.series)titleLibrary(movie,'play');
+          else play(playable[0]);
+        }
+        function groupCard(g){
+          var cell=L.Template.get('lampac_prestige_full',{title:'',time:'',info:'',quality:''}),
+              image=cell.find('.online-prestige__img'),
+              count=new Set(g.rows.map(function(r){return r.season+':'+r.episode;})).size,
+              seasons=new Set(g.rows.map(function(r){return r.season;})).size,
+              heights=Array.from(new Set(g.rows.map(function(r){return r.qualityLabel;}).filter(Boolean)));
+          cell.addClass('cso-local-card cso-local-title-card');
+          cell.find('.online-prestige__title').text(g.title);
+          cell.find('.online-prestige__info').text((g.series?'Сериал · '+seasons+' сез. · '+count+' сер.':'Фильм')+' · '+size(g.bytes));
+          cell.find('.online-prestige__quality').text(heights.length===1?heights[0]:'');
+          cell.find('.online-prestige__footer').append($('<span class="cso-local-row-icon"></span>').append(localGlyph(manageMode?'settings':g.series?'next':'play')));
+          cell.find('.online-prestige__timeline').remove();
+          localThumb(image,g.art||g.poster,g.series,0);
+          attach(cell,'group:'+g.key,function(){open(g,manageMode);});
+          return cell;
+        }
+        if(tab==='queue'){
+          work.forEach(function(r){
+            var cell=L.Template.get('lampac_prestige_full',{title:'',time:'',info:'',quality:''});
+            cell.addClass('cso-local-card cso-local-title-card').attr('data-cso-download-id',r.id);
+            cell.find('.online-prestige__title').text(r.series?(r.mediaTitle||r.title)+' · '+savedEpisodeTitle(r):(r.mediaTitle||r.title));
+            cell.find('.online-prestige__info').addClass('cso-dl-meta').text(status(r));
+            cell.find('.online-prestige__quality').text(r.qualityLabel||'');
+            cell.find('.online-prestige__footer').append($('<span class="cso-local-row-icon"></span>').append(localGlyph('next')));
+            cell.find('.online-prestige__timeline').append($('<div class="cso-dl-track"><div class="cso-dl-fill"></div></div>')).find('.cso-dl-fill').css('width',progress(r)+'%');
+            localThumb(cell.find('.online-prestige__img'),r.artPath||r.posterPath,r.series,r.series?r.episode:0);
+            attach(cell,'queue:'+r.id,function(){titleLibrary(localGroupMovie(localGroups([r])[0]),'manage');});
+            list.append(cell);
+          });
+          if(!work.length)list.append($('<div class="cso-local-empty"></div>').text('Нет активных загрузок'));
+          if(failNotice)list.append($('<div class="cso-local-empty"></div>').text('Последняя ошибка: '+failNotice));
+        }else{
+          var visible=groups.filter(function(g){return tab==='all'||g.series===(tab==='series');});
+          visible.forEach(function(g){list.append(groupCard(g));});
+          if(!visible.length)list.append($('<div class="cso-local-empty"></div>').append(localGlyph(tab==='series'?'series':tab==='movie'?'movie':'all'),$('<div></div>').text('Пока ничего не скачано')));
+        }
+        list.scrollTop(offset);
+        last=oldKey?root.find('[data-cso-dash-key]').filter(function(){return $(this).attr('data-cso-dash-key')===oldKey;})[0]:null;
+        focus(last);
+      }
+      function move(direction){if(typeof Navigator!=='undefined'&&Navigator.move)Navigator.move(direction);}
       this.create=function(){return root;};this.render=function(js){return js?root[0]:root;};
       this.start=function(){
-        dashboardRefresh=redraw;redraw();
-        L.Controller.add('content',{toggle:function(){L.Controller.collectionSet(root);L.Controller.collectionFocus(back[0],root);},
-          up:function(){list.scrollTop(Math.max(0,list.scrollTop()-120));},
-          down:function(){list.scrollTop(list.scrollTop()+120);},
-          left:function(){L.Controller.toggle('menu');},right:function(){},back:function(){L.Activity.backward();}});
+        activeScreen=true;dashboardRefresh=redraw;redraw();
+        L.Controller.add('content',{toggle:function(){focus(last);},up:function(){move('up');},down:function(){move('down');},
+          left:function(){move('left');},right:function(){move('right');},
+          back:function(){if(manageMode){manageMode=false;redraw();}else L.Activity.backward();}});
         L.Controller.toggle('content');
+        w.addEventListener('online',redraw);w.addEventListener('offline',redraw);
       };
-      this.pause=this.stop=function(){if(dashboardRefresh===redraw)dashboardRefresh=null;};
-      this.destroy=function(){this.stop();root.remove();};
+      this.pause=this.stop=function(){activeScreen=false;if(dashboardRefresh===redraw)dashboardRefresh=null;w.removeEventListener('online',redraw);w.removeEventListener('offline',redraw);};
+      this.destroy=function(){this.stop();dead=true;root.remove();};
     }
-    function show(){init();if(!dashboardRegistered){L.Component.add('capsuledownloads',Dashboard);dashboardRegistered=true;}
+    function show(){
+      init();installDownloadStyle();
+      if(!dashboardRegistered){L.Component.add('capsuledownloads',Dashboard);dashboardRegistered=true;}
       L.Activity.push({component:'capsuledownloads',title:'Загрузки',page:1});
+    }
+    var offlineOpened=false;
+    function offlineStartup(){
+      if(offlineOpened||!w.navigator||w.navigator.onLine!==false)return;
+      init();if(!rows.some(function(r){return r.state==='done';}))return;
+      try{
+        var activity=L.Activity.active();
+        if(!activity||activity.component==='main'){
+          offlineOpened=true;show();
+        }
+      }catch(e){offlineOpened=false;}
     }
     function menu(){init();installDownloadStyle();observeCards();try{var list=$('.menu .menu__list').first();if(!list.length||$('.cso-download-menu').length)return;
       var el=$('<li class="menu__item selector cso-download-menu"><div class="menu__ico">'+icon+'</div><div class="menu__text">Загрузки<span class="cso-download-count"></span></div></li>');
       el.on('hover:enter',show);list.append(el);paint(true);
     }catch(e){}}
     function request(movie){
+      var saved=forMovie(movie).some(removable);
+      if(saved){titleLibrary(movie,'manage');return;}
+      if(w.navigator&&w.navigator.onLine===false){note('Нет сохранённых файлов');return;}
       if(!supported()){note('Скачивание недоступно: обновите Android System WebView');return;}
-      var saved=forMovie(movie).some(function(r){return /^(done|queued|active|cancelling)$/.test(r.state);});
-      if(mediaSeries(movie)&&(!saved||!w.navigator||w.navigator.onLine!==false)){openCatalog(movie);return;}
-      titleLibrary(movie,'manage');
+      openCatalog(movie);
     }
     function button(btn,movie){
       var el=$('<div class="full-start__button selector cso-download-button">'+icon+'<span>Скачать</span></div>');
-      el.attr({'data-dl-media':mediaIdentity(movie),'data-dl-series':isEpisodeMedia(movie)?'1':'0'});
+      el.attr({'data-dl-media':mediaIdentity(movie),'data-dl-series':mediaSeries(movie)?'1':'0'});
       el.on('hover:enter',function(){
         var now=Date.now();if(now-lastRequestAt<450)return;lastRequestAt=now;
         try{request(movie);}catch(e){w.__capsuleDownloadLastError={stage:'open',code:String(e&&e.name||'Error').slice(0,40)};note('Не удалось открыть загрузки · '+w.__capsuleDownloadLastError.code);}
@@ -3179,7 +3309,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         try{titleLibrary(movie,'manage');}catch(e){note('Не удалось открыть управление загрузками');}
       });btn.after(el);menu();refreshBadges();
     }
-    return {enqueue:enqueue,button:button,menu:menu,setCatalogSetup:function(fn){catalogSetup=typeof fn==='function'?fn:null;},supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,validMp4:validMp4,hlsRange:hlsRange,isHls:isHls,validHls:validHls,localManifest:localManifest,localLoader:localLoader,progress:progress,exportSpec:exportSpec,exportTo:exportTo,retryable:retryable,retryWork:retryWork,waitRetry:waitRetry,orderedLocal:orderedLocal,offlineTime:offlineTime,savedEpisodeTitle:savedEpisodeTitle,savedDuration:savedDuration,localArtPath:localArtPath,removable:removable}};
+    return {enqueue:enqueue,button:button,menu:menu,offlineStartup:offlineStartup,setCatalogSetup:function(fn){catalogSetup=typeof fn==='function'?fn:null;},supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,validMp4:validMp4,hlsRange:hlsRange,isHls:isHls,validHls:validHls,localManifest:localManifest,localLoader:localLoader,progress:progress,exportSpec:exportSpec,exportTo:exportTo,retryable:retryable,retryWork:retryWork,waitRetry:waitRetry,orderedLocal:orderedLocal,offlineTime:offlineTime,savedEpisodeTitle:savedEpisodeTitle,savedDuration:savedDuration,localArtPath:localArtPath,removable:removable}};
   })(window,Lampa,$);
 
   function filmAutoLaunch(movie,onSeriesFallback,recovery,downloadOnly) {
@@ -11062,7 +11192,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.76',
+      version: '0.30.77',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -11491,7 +11621,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     csoDownloads.button(btn,capsuleLampaCard(e.movie,activityRoot));
 }
     csoDownloads.menu();
-    Lampa.Listener.follow('app',function(e){if(e&&e.type==='ready')csoDownloads.menu();});
+    Lampa.Listener.follow('app',function(e){if(e&&e.type==='ready'){csoDownloads.menu();setTimeout(csoDownloads.offlineStartup,0);}});
+    setTimeout(csoDownloads.offlineStartup,0);
     Lampa.Listener.follow('full', function(e) {
       if (e.type == 'complite') {
         addButton({
@@ -11521,7 +11652,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.76
+ * Capsule Online for Lampa 0.30.77
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
