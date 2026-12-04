@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.72 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.73 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.72' &&
+    if(window.__capsuleOnlineVersion!=='0.30.73' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.72';
+window.__capsuleOnlineVersion='0.30.73';
 var cf = Lampa.Storage.get('skazonline_servers');
 if (cf==true) {
 	var vybor = [
@@ -1812,7 +1812,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function size(n){n=Math.max(0,Number(n)||0);return n>=1073741824?(n/1073741824).toFixed(2)+' ГБ':n>=1048576?(n/1048576).toFixed(1)+' МБ':Math.round(n/1024)+' КБ';}
     function save(){
       try{w.localStorage.setItem(KEY,JSON.stringify(rows.map(function(r){
-        return {id:r.id,key:r.key,title:r.title,state:r.state,bytes:r.bytes,total:r.total,type:r.type,reason:r.reason,backend:r.backend,hls:r.state==='done'?r.hls:undefined,mediaId:r.mediaId,season:r.season,episode:r.episode,voice:r.voice,series:r.series,mediaTitle:r.mediaTitle,episodeTitle:r.episodeTitle,qualityLabel:r.qualityLabel,artPath:r.artPath};
+        return {id:r.id,key:r.key,title:r.title,state:r.state,bytes:r.bytes,total:r.total,type:r.type,reason:r.reason,backend:r.backend,hls:r.state==='done'?r.hls:undefined,hlsBreaks:r.state==='done'?r.hlsBreaks:undefined,mediaId:r.mediaId,season:r.season,episode:r.episode,voice:r.voice,series:r.series,mediaTitle:r.mediaTitle,episodeTitle:r.episodeTitle,qualityLabel:r.qualityLabel,artPath:r.artPath};
       })));return true;}catch(e){return false;}
     }
     function init(){if(loaded)return;loaded=true;
@@ -1820,7 +1820,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(!Array.isArray(a))return;
         rows=a.filter(function(r){return r&&/^[a-f0-9]{32}$/.test(r.id)&&typeof r.title==='string';}).slice(0,100).map(function(r){
           return {id:r.id,key:clean(r.key),title:clean(r.title),state:/^(done|cancelled|error)$/.test(r.state)?r.state:'interrupted',
-            bytes:Math.max(0,Number(r.bytes)||0),total:Math.max(0,Number(r.total)||0),type:r.type==='application/vnd.apple.mpegurl'?r.type:mime(r.type),reason:clean(r.reason),backend:r.backend==='idb'?'idb':'opfs',hls:Array.isArray(r.hls)&&r.hls.length<=10000?r.hls:null,mediaId:/^\d{1,15}$/.test(String(r.mediaId||''))?String(r.mediaId):'',season:Number(r.season)||0,episode:Number(r.episode)||0,series:r.series===true,voice:clean(r.voice),mediaTitle:clean(r.mediaTitle),episodeTitle:clean(r.episodeTitle),qualityLabel:clean(r.qualityLabel),artPath:localArtPath(r.artPath)};
+            bytes:Math.max(0,Number(r.bytes)||0),total:Math.max(0,Number(r.total)||0),type:r.type==='application/vnd.apple.mpegurl'?r.type:mime(r.type),reason:clean(r.reason),backend:r.backend==='idb'?'idb':'opfs',hls:Array.isArray(r.hls)&&r.hls.length<=10000?r.hls:null,hlsBreaks:r.hlsBreaks,mediaId:/^\d{1,15}$/.test(String(r.mediaId||''))?String(r.mediaId):'',season:Number(r.season)||0,episode:Number(r.episode)||0,series:r.series===true,voice:clean(r.voice),mediaTitle:clean(r.mediaTitle),episodeTitle:clean(r.episodeTitle),qualityLabel:clean(r.qualityLabel),artPath:localArtPath(r.artPath)};
         });
         rows.forEach(function(r){
           var p=r.key.split('|'),legacy=p.length>=5&&/^\d+$/.test(p[0])&&/^\d+$/.test(p[1])&&/^\d+$/.test(p[2]);
@@ -1977,37 +1977,66 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     function parseHls(raw,base){
       var lines=String(raw).replace(/^\uFEFF/,'').split(/\r?\n/).map(function(x){return x.trim();});
       if(lines[0]!=='#EXTM3U')hlsFail('Ответ не является HLS');
-      var variants=[],segments=[],variant=null,duration=null,end=false,master=false;
+      var variants=[],segments=[],variant=null,duration=null,end=false,master=false,discontinuity=false;
+      // These tags provide metadata only. Do not fetch their URIs or change
+      // the segment sequence, even when they contain ad/cue metadata.
+      var metadata=new Set(['EXT-X-VERSION','EXT-X-TARGETDURATION','EXT-X-MEDIA-SEQUENCE',
+        'EXT-X-PLAYLIST-TYPE','EXT-X-INDEPENDENT-SEGMENTS','EXT-X-PROGRAM-DATE-TIME',
+        'EXT-X-DISCONTINUITY-SEQUENCE','EXT-X-START','EXT-X-ALLOW-CACHE',
+        'EXT-X-DATERANGE','EXT-X-SESSION-DATA','EXT-X-I-FRAME-STREAM-INF',
+        'EXT-X-CUE-OUT','EXT-X-CUE-IN','EXT-X-CUE-OUT-CONT','EXT-OATCLS-SCTE35',
+        'EXT-X-SCTE35','EXT-X-ASSET','EXT-X-BITRATE']);
+      var unsupported=new Set(['EXT-X-SESSION-KEY','EXT-X-MAP','EXT-X-BYTERANGE',
+        'EXT-X-I-FRAMES-ONLY','EXT-X-GAP','EXT-X-PART','EXT-X-SKIP','EXT-X-DEFINE',
+        'EXT-X-CONTENT-STEERING','EXT-X-PRELOAD-HINT','EXT-X-RENDITION-REPORT']);
+      function unsupportedTag(tag){hlsFail('Неподдерживаемая инструкция HLS: '+tag);}
       lines.slice(1).forEach(function(line){
         if(!line)return;
-        if(/^#EXT-X-(?:SESSION-KEY|MAP|BYTERANGE|DISCONTINUITY|I-FRAMES-ONLY|GAP|PART|SKIP|DEFINE|CONTENT-STEERING)/i.test(line))
-          hlsFail('Этот формат HLS пока не поддерживается');
-        if(/^#EXT-X-KEY:/i.test(line)&&!/^#EXT-X-KEY:METHOD=NONE$/i.test(line))
-          hlsFail('Зашифрованный HLS не поддерживается');
-        if(/^#EXT-X-MEDIA:/i.test(line)&&/TYPE=(?:AUDIO|SUBTITLES|VIDEO)/i.test(line))
-          hlsFail('HLS с отдельными дорожками пока не поддерживается');
-        if(/^#EXT-X-STREAM-INF:/i.test(line)){
-          if(variant!==null||segments.length)hlsFail('Некорректный плейлист');
-          master=true;var b=/(?:^|[:,])BANDWIDTH=(\d+)/i.exec(line),r=/RESOLUTION=\d+x(\d+)/i.exec(line);
-          variant={bandwidth:b?Number(b[1]):0,height:r?Number(r[1]):0};return;
-        }
-        if(/^#EXTINF:/i.test(line)){
-          if(master||duration!==null)hlsFail('Некорректный плейлист');
-          duration=Number(line.slice(8).split(',')[0]);
-          if(!isFinite(duration)||duration<=0||duration>3600)hlsFail('Некорректная длительность');
-          return;
-        }
-        if(line==='#EXT-X-ENDLIST'){end=true;return;}
         if(line.charAt(0)==='#'){
-          // Reject unrecognised EXT tags instead of silently ignoring potentially
-          // essential encryption, mapping or track instructions.
-          if(/^#EXT/i.test(line)&&!/^#EXT(?:-X-(?:VERSION|TARGETDURATION|MEDIA-SEQUENCE|PLAYLIST-TYPE|INDEPENDENT-SEGMENTS|PROGRAM-DATE-TIME|DISCONTINUITY-SEQUENCE|START|KEY):?)/i.test(line))
-            hlsFail('Неподдерживаемая инструкция HLS');
-          return;
+          var colon=line.indexOf(':'),tag=(colon<0?line.slice(1):line.slice(1,colon)).toUpperCase(),
+            value=colon<0?'':line.slice(colon+1);
+          if(!/^EXT/.test(tag))return;
+          if(!/^[A-Z0-9-]{1,64}$/.test(tag))hlsFail('Некорректная инструкция HLS');
+          if(unsupported.has(tag))unsupportedTag(tag);
+          if(tag==='EXT-X-KEY'){
+            if(!/^METHOD=NONE$/i.test(value))hlsFail('Зашифрованный HLS не поддерживается');
+            return;
+          }
+          if(tag==='EXT-X-MEDIA'){
+            // Only in-band captions and in-band audio are safe to ignore.
+            // An external rendition requires its own offline media track.
+            if(/(?:^|,)URI\s*=/i.test(value)||!/(?:^|,)TYPE=(?:CLOSED-CAPTIONS|AUDIO)(?:,|$)/i.test(value))
+              unsupportedTag(tag);
+            return;
+          }
+          if(tag==='EXT-X-STREAM-INF'){
+            if(variant!==null||segments.length||duration!==null||end||discontinuity)hlsFail('Некорректный плейлист');
+            master=true;
+            var b=/(?:^|[:,])BANDWIDTH=(\d+)/i.exec(value),r=/(?:^|,)RESOLUTION=\d+x(\d+)/i.exec(value);
+            variant={bandwidth:b?Number(b[1]):0,height:r?Number(r[1]):0};return;
+          }
+          if(tag==='EXTINF'){
+            if(master||duration!==null||end)hlsFail('Некорректный плейлист');
+            duration=Number(value.split(',')[0]);
+            if(!isFinite(duration)||duration<=0||duration>3600)hlsFail('Некорректная длительность');
+            return;
+          }
+          if(tag==='EXT-X-DISCONTINUITY'){
+            if(colon>=0||master||end||discontinuity)hlsFail('Некорректный разрыв HLS');
+            discontinuity=true;return;
+          }
+          if(tag==='EXT-X-ENDLIST'){
+            if(colon>=0||master||duration!==null||discontinuity)hlsFail('Некорректный конец HLS');
+            end=true;return;
+          }
+          if(metadata.has(tag))return;
+          unsupportedTag(tag);
         }
         if(master&&variant){variant.url=hlsUrl(line,base);variants.push(variant);variant=null;}
-        else if(!master&&duration!==null&&!end){segments.push({url:hlsUrl(line,base),duration:duration});duration=null;}
-        else hlsFail('Некорректный плейлист');
+        else if(!master&&duration!==null&&!end){
+          segments.push({url:hlsUrl(line,base),duration:duration,discontinuity:discontinuity});
+          duration=null;discontinuity=false;
+        }else hlsFail('Некорректный плейлист');
         if(segments.length>10000||variants.length>64)hlsFail('Слишком большой плейлист');
       });
       if(master){
@@ -2015,7 +2044,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         variants.sort(function(a,b){return b.height-a.height||b.bandwidth-a.bandwidth;});
         return {variant:variants[0].url};
       }
-      if(!end||!segments.length||duration!==null)hlsFail('Поддерживаются только завершённые HLS-записи');
+      if(!end||!segments.length||duration!==null||discontinuity)hlsFail('Поддерживаются только завершённые HLS-записи');
       return {segments:segments};
     }
     function downloadHls(r,res,link,ctrl,guard,start){
@@ -2031,7 +2060,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         });
       }
       return resolve(res,link,0).then(function(segments){
-        r.segmentTotal=segments.length;r.segmentDone=0;r.hls=[];
+        r.segmentTotal=segments.length;r.segmentDone=0;r.hls=[];r.hlsBreaks=[];
         function next(){
           guard();var i=r.segmentDone;if(i===segments.length)return;
           var item=segments[i],remaining=MAX-r.bytes;
@@ -2050,7 +2079,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                 hlsFail('Сегмент не является MPEG-TS');
               guard();return retryWork(r,ctrl,function(){guard();return tx('readwrite',function(store){store.put(blob,[r.id,i]);});},'storage',3);
             }).then(function(){
-              r.bytes+=blob.size;r.hls.push(item.duration);r.segmentDone++;
+              r.bytes+=blob.size;r.hls.push(item.duration);if(item.discontinuity)r.hlsBreaks.push(i);r.segmentDone++;
               r.speed=r.bytes/Math.max(1,(Date.now()-start)/1000);paint(false);return next();
             });
           });
@@ -2060,17 +2089,27 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     }
     // The offline player owns its Hls instance. No global Hls patch, blob
     // playlists, provider URLs, external players or fallback network loader.
+    function validBreaks(r){
+      if(r.hlsBreaks===undefined)return true; // legacy downloads
+      if(!Array.isArray(r.hlsBreaks)||r.hlsBreaks.length>r.hls.length)return false;
+      var previous=-1;
+      return r.hlsBreaks.every(function(i){
+        if(!Number.isInteger(i)||i<=previous||i>=r.hls.length)return false;
+        previous=i;return true;
+      });
+    }
     function validHls(r){
       return r&&r.state==='done'&&r.type==='application/vnd.apple.mpegurl'&&
         r.backend==='idb'&&Array.isArray(r.hls)&&r.hls.length>0&&r.hls.length<=10000&&
         Number.isSafeInteger(r.bytes)&&r.bytes>0&&r.bytes<=MAX&&
-        r.hls.every(function(d){return typeof d==='number'&&isFinite(d)&&d>0&&d<=3600;});
+        r.hls.every(function(d){return typeof d==='number'&&isFinite(d)&&d>0&&d<=3600;})&&validBreaks(r);
     }
     function localManifest(r,base){
       if(!validHls(r))throw Error('Invalid offline manifest');
       var lines=['#EXTM3U','#EXT-X-VERSION:3','#EXT-X-PLAYLIST-TYPE:VOD',
         '#EXT-X-TARGETDURATION:'+Math.ceil(Math.max.apply(null,r.hls)),'#EXT-X-MEDIA-SEQUENCE:0'];
-      r.hls.forEach(function(d,i){lines.push('#EXTINF:'+d+',',base+'seg/'+i+'.ts');});
+      var breaks=new Set(r.hlsBreaks||[]);
+      r.hls.forEach(function(d,i){if(breaks.has(i))lines.push('#EXT-X-DISCONTINUITY');lines.push('#EXTINF:'+d+',',base+'seg/'+i+'.ts');});
       lines.push('#EXT-X-ENDLIST');return lines.join('\n')+'\n';
     }
     function segmentAt(r,i){
@@ -2142,7 +2181,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     // URI, no remote service, no base64 of a complete movie.
     function exportSpec(r){
       if(!r||!allowedLocal(r)||!Number.isSafeInteger(r.bytes)||r.bytes<=0||r.bytes>MAX)return null;
-      var type=r.hls?(validHls(r)?'video/mp2t':''):mime(r.type);
+      var type=r.hls?(validHls(r)&&!(r.hlsBreaks&&r.hlsBreaks.length)?'video/mp2t':''):mime(r.type);
       var ext={'video/mp2t':'.ts','video/mp4':'.mp4','video/webm':'.webm','video/x-matroska':'.mkv'}[type];
       if(!ext)return null;
       var name=clean(r.title).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/^[.\s]+|[.\s]+$/g,'').slice(0,100)||'Capsule';
@@ -2644,7 +2683,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         return Promise.resolve().then(function(){if(reader)return reader.cancel();}).catch(function(){})
           .then(function(){if(writer&&!closed)return writer.abort();}).catch(function(){})
           .then(function(){return remove(r);}).then(function(){r.cleanupFailed=false;},function(){r.cleanupFailed=true;}).then(function(){
-            r.state=cancel?'cancelled':'error';r.waiting=false;r.bytes=0;r.speed=0;r.hls=null;r.segmentTotal=0;r.segmentDone=0;
+            r.state=cancel?'cancelled':'error';r.waiting=false;r.bytes=0;r.speed=0;r.hls=null;r.hlsBreaks=undefined;r.segmentTotal=0;r.segmentDone=0;
             r.reason=cancel?'':e&&e.safe?e.message:e&&e.name==='QuotaExceededError'?'Недостаточно места':e&&e.stage==='network'?'Соединение прервано или запрос отклонён':e&&e.stage==='storage'?'Ошибка записи в хранилище':'Ошибка обработки потока';
             if(r.cleanupFailed)r.reason+=(r.reason?' · ':'')+'Очистка при следующем запуске';
             if(!cancel&&!hlsMode&&!r.cleanupFailed&&e&&e.stage&&retryable(e,e.stage)&&!r.restarted){
@@ -3009,7 +3048,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         try{titleLibrary(movie,'manage');}catch(e){note('Не удалось открыть управление загрузками');}
       });btn.after(el);menu();refreshBadges();
     }
-    return {enqueue:enqueue,button:button,menu:menu,setCatalogSetup:function(fn){catalogSetup=typeof fn==='function'?fn:null;},supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls,validHls:validHls,localLoader:localLoader,progress:progress,exportSpec:exportSpec,exportTo:exportTo,retryable:retryable,retryWork:retryWork,waitRetry:waitRetry,orderedLocal:orderedLocal,offlineTime:offlineTime,savedEpisodeTitle:savedEpisodeTitle,savedDuration:savedDuration,localArtPath:localArtPath,removable:removable}};
+    return {enqueue:enqueue,button:button,menu:menu,setCatalogSetup:function(fn){catalogSetup=typeof fn==='function'?fn:null;},supported:supported,findLocal:findLocal,playLocal:playLocal,markEpisode:markEpisode,present:present,manage:manage,localSeries:localSeries,capacity:capacity,checks:{url:url,mime:mime,signature:signature,parseHls:parseHls,isHls:isHls,validHls:validHls,localManifest:localManifest,localLoader:localLoader,progress:progress,exportSpec:exportSpec,exportTo:exportTo,retryable:retryable,retryWork:retryWork,waitRetry:waitRetry,orderedLocal:orderedLocal,offlineTime:offlineTime,savedEpisodeTitle:savedEpisodeTitle,savedDuration:savedDuration,localArtPath:localArtPath,removable:removable}};
   })(window,Lampa,$);
 
   function filmAutoLaunch(movie,onSeriesFallback,recovery,downloadOnly) {
@@ -10842,7 +10881,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.72',
+      version: '0.30.73',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -11301,7 +11340,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.72
+ * Capsule Online for Lampa 0.30.73
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
