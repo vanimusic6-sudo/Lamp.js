@@ -1310,8 +1310,36 @@ test('relative Skaz voice endpoints use Skaz host, never current Lampa page',()=
     'https://online3.skaz.tv/lite/video/voice?token=abc');
   assert.equal(urls.filmSkazUrl('https://alloha.invalid/voice?sig=abc'),
     'https://alloha.invalid/voice?sig=abc');
+  assert.equal(urls.filmSkazUrl('http://onlinecf7.skaz.tv:80/lite/video/voice?sig=a%2Bb'),
+    'https://onlinecf7.skaz.tv/lite/video/voice?sig=a%2Bb');
+  assert.equal(urls.filmSkazUrl('http://online3.skaz.tv.example/lite/film'),
+    'http://online3.skaz.tv.example/lite/film');
+  assert.equal(urls.filmSkazUrl('http://online3.skaz.tv@evil.example/lite/film'),
+    'http://online3.skaz.tv@evil.example/lite/film');
+  assert.equal(urls.filmSkazUrl('http://online3.skaz.tv:8080/lite/film'),
+    'http://online3.skaz.tv:8080/lite/film');
   assert.equal(urls.filmValidUrl('//example.invalid/evil',true),false);
   assert.equal(urls.filmValidUrl('/lite/film',true),true);
+});
+test('Skaz authorization is used only over HTTPS to Skaz domains',()=>{
+  const core=bundle.slice(0,bundle.indexOf(marker));
+  const urlStart=core.indexOf('function skazHttpsUrl(url)');
+  const urlEnd=core.indexOf('// Catalog links are untrusted',urlStart);
+  const authStart=core.indexOf('function skazCredentialTarget(url)');
+  const authEnd=core.indexOf('var Network = Lampa.Reguest;',authStart);
+  const storage={account_email:'fixture@example.test',lampac_unic_id:'fixture',aesgcmkey:'fixture-key'};
+  const {account,skazAuthHeaders}=vm.runInNewContext(
+    core.slice(urlStart,urlEnd)+core.slice(authStart,authEnd)+'({account,skazAuthHeaders})',
+    {window:{},Lampa:{Storage:{get:key=>storage[key]},
+      Utils:{addUrlComponent:(url,query)=>url+(url.includes('?')?'&':'?')+query}}});
+  const mirror='http://online5.skaz.tv/lite/events?life=true';
+  assert.match(account(mirror),/^https:\/\/online5\.skaz\.tv\/.*&account_email=fixture%40example\.test&uid=fixture$/);
+  assert.equal(skazAuthHeaders(mirror)['X-Kit-AesGcm'],'fixture-key');
+  for(const url of ['http://online3.skaz.tv:8080/lite/film','http://other.skaz.tv/lite/film',
+    'https://online3.skaz.tv.example/lite/film','https://online3.skaz.tv@evil.example/lite/film']){
+    assert.equal(account(url),url);
+    assert.deepEqual(Object.keys(skazAuthHeaders(url)),[]);
+  }
 });
 test('all Skaz aliases are inspected round-robin, not overwritten by same-family 720 mirrors',()=>{
   const core=bundle.slice(0,bundle.indexOf(marker));

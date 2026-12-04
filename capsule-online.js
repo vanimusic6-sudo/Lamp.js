@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.78 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.79 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,30 +9,18 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.78' &&
+    if(window.__capsuleOnlineVersion!=='0.30.79' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.78';
-var cf = Lampa.Storage.get('skazonline_servers');
-if (cf==true) {
-	var vybor = [
-'http://onlinecf3.skaz.tv/',
-'http://onlinecf4.skaz.tv/',
-'http://onlinecf5.skaz.tv/',
-'http://onlinecf7.skaz.tv/'
-]; var dd = "cf";}
-else {
-var vybor = [
-'http://online3.skaz.tv/',
-'http://online4.skaz.tv/',
-'http://online5.skaz.tv/',
-'http://online7.skaz.tv/'
-];
-var dd = '';
-}
+window.__capsuleOnlineVersion='0.30.79';
+var dd = Lampa.Storage.get('skazonline_servers') == true ? 'cf' : '';
+var vybor = [3,4,5,7].map(function(number){
+  return 'https://online' + dd + number + '.skaz.tv/';
+});
+var skazBridgeOrigin = vybor[0].slice(0,-1);
 var randomIndex = Math.floor(Math.random() * vybor.length);
 var randomUrl = vybor[randomIndex];
 
@@ -62,7 +50,7 @@ var randomUrl = vybor[randomIndex];
   }
 }
 
-var hostkey = 'http://online'+dd+'3.skaz.tv'.replace('http://', '').replace('https://', '');
+var hostkey = skazBridgeOrigin;
 
 if (!window.rch_nws || !window.rch_nws[hostkey]) {
   if (!window.rch_nws) window.rch_nws = {};
@@ -87,7 +75,7 @@ window.rch_nws[hostkey].typeInvoke = function rchtypeInvoke(host, call) {
     if (Lampa.Platform.is('android') || Lampa.Platform.is('tizen')) check(true);
     else {
       var net = new Lampa.Reguest();
-      net.silent('http://online'+dd+'3.skaz.tv'.indexOf(location.host) >= 0 ? 'https://github.com/' : host + '/cors/check', function() {
+      net.silent(host + '/cors/check', function() {
         check(true);
       }, function() {
         check(false);
@@ -99,7 +87,7 @@ window.rch_nws[hostkey].typeInvoke = function rchtypeInvoke(host, call) {
 };
 
 window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection) {
-  window.rch_nws[hostkey].typeInvoke('http://online'+dd+'3.skaz.tv', function() {
+  window.rch_nws[hostkey].typeInvoke(skazBridgeOrigin, function() {
 
     client.invoke("RchRegistry", {
       version: 154,
@@ -129,7 +117,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 	  
 	  function sendResult(uri, html) {
 	    $.ajax({
-	      url: 'http://online'+dd+'3.skaz.tv/rch/' + uri + '?id=' + rchId,
+	      url: skazBridgeOrigin + '/rch/' + uri + '?id=' + encodeURIComponent(rchId),
 	      type: 'POST',
 	      data: html,
 	      async: true,
@@ -176,12 +164,8 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         }
       }
 
-      if (url == 'eval') {
-
-        result(eval(data));
-      } else if (url == 'evalrun') {
-
-        eval(data);
+      if (url == 'eval' || url == 'evalrun') {
+        result('');
       } else if (url == 'ping') {
         result('pong');
       } else {
@@ -235,7 +219,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 
   function rchRun(json, call) {
     if (typeof NativeWsClient == 'undefined') {
-      Lampa.Utils.putScript(["http://online"+dd+"3.skaz.tv/js/nws-client-es5.js?v18112025"], function() {}, false, function() {
+      Lampa.Utils.putScript([skazBridgeOrigin + '/js/nws-client-es5.js?v18112025'], function() {}, false, function() {
         rchInvoke(json, call);
       }, true);
     } else {
@@ -284,13 +268,14 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       /^https?:\/\/(?:[a-z0-9-]+\.)*skaz\.tv(?::(?:80|443))?(?:[/?#]|$)/i.test(url);
   }
   function skazAuthHeaders(url){
-    if(!skazCredentialTarget(url))return {};
+    var target=skazHttpsUrl(url);
+    if(!/^https:\/\//i.test(target)||!skazCredentialTarget(target))return {};
     var key=Lampa.Storage.get('aesgcmkey','');
     return key?{'X-Kit-AesGcm':key}:{};
   }
   function account(url) {
-    if(!skazCredentialTarget(String(url||'')))return String(url||'');
-    url = url + '';
+    url=skazHttpsUrl(url);
+    if(!/^https:\/\//i.test(url)||!skazCredentialTarget(url))return url;
     if (url.indexOf('account_email=') == -1) {
       var email = Lampa.Storage.get('account_email');
       if (email) url = Lampa.Utils.addUrlComponent(url, 'account_email=' + encodeURIComponent(email));
@@ -1264,6 +1249,12 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     return /^(?:https?:\/\/)/i.test(value)||
       !!(allowRelative&&/^\/(?!\/)/.test(value));
   }
+  function skazHttpsUrl(url){
+    // Legacy catalog responses may contain HTTP links to these TLS mirrors.
+    return String(url||'').replace(
+      /^http:\/\/(online(?:cf)?[3457]\.skaz\.tv)(?::80)?(?=[/?#]|$)/i,
+      'https://$1');
+  }
   // Catalog links are untrusted; never let an automatic menu request
   // reach loopback, LAN, link-local or other special-use IP ranges.
   function csoSafeAutoTarget(raw){
@@ -1291,7 +1282,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     var value=String(url||'').trim();
     if(/^\/(?!\/)/.test(value))
       return Defined.localhost.replace(/\/+$/,'/')+value.replace(/^\/+/, '');
-    return value;
+    return skazHttpsUrl(value);
   }
   function filmParseHtml(html,movie) {
     var result={videos:[],voices:[],links:[]};
@@ -7023,8 +7014,9 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
             recovery.directRows=rows.length;
             if(hasUsableTarget(rows))return useRows(rows,'legacy_direct');
             finishError(error==='timeout'?
-              'Skaz не ответил на запрос каталога':
-              'Skaz не вернул рабочие источники');
+              'Skaz не ответил на запрос каталога':error==='network'?
+                'Не удалось подключиться к зеркалу Skaz':
+                'Skaz не вернул рабочие источники');
           });
         }
         lifeCancel=requestCatalog(true,3400,function(data,error){
@@ -11192,7 +11184,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.78',
+      version: '0.30.79',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -11652,7 +11644,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.78
+ * Capsule Online for Lampa 0.30.79
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
