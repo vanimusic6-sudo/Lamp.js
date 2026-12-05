@@ -5,11 +5,13 @@ on:
     paths:
       - 'capsule-online.js'
       - 'tests/capsule-online-ux.test.cjs'
+      - 'tests/capsule-online-native-contract.test.cjs'
       - '.github/workflows/capsule-online-check.yml'
   pull_request:
     paths:
       - 'capsule-online.js'
       - 'tests/capsule-online-ux.test.cjs'
+      - 'tests/capsule-online-native-contract.test.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,4 +30,4 @@ jobs:
       # Historical tests/capsule-online-v025.test.cjs targets obsolete 0.25
       # internals. Keep it in the repo for migration reference, not CI gating.
       - name: Current voice routing, catalog coverage and UI regressions
-        run: node --test tests/capsule-online-ux.test.cjs
+        run: node --test tests/capsule-online-ux.test.cjs tests/capsule-online-native-contract.test.cjs
