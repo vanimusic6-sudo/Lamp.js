@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.81 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.82 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.81' &&
+    if(window.__capsuleOnlineVersion!=='0.30.82' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.81';
+window.__capsuleOnlineVersion='0.30.82';
 var dd = Lampa.Storage.get('skazonline_servers') == true ? 'cf' : '';
 var vybor = [3,4,5,7].map(function(number){
   return 'https://online' + dd + number + '.skaz.tv/';
@@ -2443,8 +2443,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         queueList=$('<div class="cso-op-queue-list"></div>'),
         hls=null,blobUrl='',generation=0,started=false,dead=false,activeScreen=false,queueOpen=false,
         hidden=false,hideTimer=0,lastSave=0,buttonPlay,prev,next,queueButton,seekDragging=false,
-        resumePending=0,failure=false,queue=[],index=-1,settingsOpen=false,autoNext=L.Storage.field('playlist_next')!==false,
+        resumePending=0,failure=false,queue=[],index=-1,settingsOpen=false,autoNext=String(L.Storage.field('playlist_next'))!=='false',
         nativePanel=false,nativePosition=null,nativeBuffered=null,nativeNow=null,nativeEnd=null,nativeMenuOpen=false,nativeMenuNode=null;
+      var cinemaOffline=!!(w.CinemaNative&&w.CinemaNative.offlineVersion===1),offlineOwner=this;
+      if(cinemaOffline)root.attr('data-cinema-offline','1');
       var glyph={
         back:'<path d="m15 5-7 7 7 7"/>',play:'<path d="m9 5 12 7-12 7Z" fill="currentColor" stroke="none"/>',
         pause:'<path d="M9 5v14m6-14v14" stroke-width="3.5"/>',
@@ -2673,7 +2675,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
       }
       function prepare(){
         if(started||dead||!activeScreen)return;
-        if(!liveRow()){tell('Локальный файл недоступен');return;}
+        if(!liveRow()){failure=true;tell('Локальный файл недоступен');return;}
         failure=false;started=true;var g=++generation;resumePending=resumeRead(row.id);lastSave=0;rebuildQueue();updateTime();tell('Подготавливаем видео…');
         if(row.hls){
           if(!validHls(row)||!w.Hls||!w.Hls.isSupported()){fail('init','HLS недоступен');return;}
@@ -2723,10 +2725,33 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         if(!queueOpen&&dir==='down'&&timeline.hasClass('focus')){bindFocus(buttonPlay[0]);return;}
         if(typeof Navigator!=='undefined'&&typeof Navigator.move==='function')Navigator.move(dir);
       }
+      // Only this live activity may control its local video; the model contains no file paths or blob URLs.
+      if(cinemaOffline){
+        this.cinemaOfflineSnapshot=function(){
+          if(dead||!activeScreen)return null;
+          var d=Number(video.duration),t=Number(video.currentTime),entries=orderedLocal(row,rows),idx=entries.findIndex(function(r){return row&&r.id===row.id;});
+          if(!isFinite(d)||d<0)d=row?savedDuration(row):0;
+          return {version:1,revision:generation,title:row?String(row.mediaTitle||row.title||'Видео'):'Файл недоступен',meta:row&&row.series?'Сезон '+row.season+' · '+savedEpisodeTitle(row):row?savedDetails(row):'',position:isFinite(t)&&t>=0?t:0,duration:isFinite(d)&&d>=0?d:0,paused:!!video.paused,loading:!failure&&started&&!video.ended&&video.readyState<3,error:failure?String(message.text()||'Не удалось воспроизвести'):!row?'Локальный файл недоступен':'',notice:!failure&&video.paused&&video.readyState>=3?String(message.text()||''):'',previous:idx>0,next:idx>=0&&idx<entries.length-1,settings:[{key:'fit',title:'Масштаб',value:root.hasClass('cso-op-crop')?'Заполнить экран':'Вписать в экран',kind:'display'},{key:'speed',title:'Скорость',value:video.playbackRate+'×',kind:'speed'},{key:'auto',title:'Автопереход',value:autoNext?'Включён':'Выключен',kind:'switch',selected:autoNext}],episodes:entries.slice(0,500).map(function(r){return {key:'episode:'+r.id,title:r.series?'Сезон '+r.season+' · '+savedEpisodeTitle(r):String(r.mediaTitle||r.title),value:savedDetails(r),selected:row&&r.id===row.id,kind:'episode'};})};
+        };
+        this.cinemaOfflineCommand=function(name,value,rev){
+          if(dead||!activeScreen||rev!==generation||!L.Activity.active()||L.Activity.active().activity.component!==offlineOwner)return false;
+          if(name==='back'){L.Activity.backward();return true;}
+          if(name==='playpause'){if(failure){release();prepare();}else if(video.paused)tryPlay();else video.pause();return true;}
+          if(name==='skipback'||name==='skipforward'){seek(name==='skipback'?-10:10);return true;}
+          if(name==='seek'){var t=Number(value);if(!isFinite(t)||!isFinite(video.duration)||video.duration<=0||t<0||t>video.duration)return false;video.currentTime=Math.min(t,Math.max(0,video.duration-.1));updateTime();return true;}
+          if(name==='previous'||name==='next')return step(name==='previous'?-1:1);
+          if(name==='fit'){root.toggleClass('cso-op-crop');return true;}
+          if(name==='speed'){var speed=Number(value);if([.5,.75,1,1.25,1.5,1.75,2].indexOf(speed)<0)return false;video.playbackRate=speed;return true;}
+          if(name==='auto'){autoNext=!autoNext;return true;}
+          if(name==='episode'&&/^[a-f0-9]{32}$/.test(value)){var target=orderedLocal(row,rows).find(function(r){return r.id===value;});if(!target)return false;switchTo(target);return true;}
+          return false;
+        };
+      }
       function leave(){activeScreen=false;if(nativeMenuOpen){dismissNativeMenu();try{if(L.Select.opened()&&typeof L.Select.close==='function')L.Select.close();}catch(e){}}savePosition(false);release();root.detach();}
       this.create=function(){return anchor;};this.render=function(js){return js?anchor[0]:anchor;};
       this.start=function(){
         activeScreen=true;root.appendTo(w.document.body);rebuildQueue();
+        if(cinemaOffline){L.Controller.add('content',{toggle:function(){},back:function(){L.Activity.backward();}});L.Controller.toggle('content');prepare();return;}
         L.Controller.add('content',{toggle:function(){wake(false);bindFocus();},left:function(){direction('left');},
           right:function(){direction('right');},up:function(){direction('up');},down:function(){direction('down');},
           enter:function(){if(hidden){wake(true);return;}var focus=root.find('.selector.focus').first();if(focus.length)focus.trigger('hover:enter');else buttonPlay.trigger('hover:enter');},
@@ -11329,7 +11354,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.81',
+      version: '0.30.82',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -11789,7 +11814,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.81
+ * Capsule Online for Lampa 0.30.82
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
