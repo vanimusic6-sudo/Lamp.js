@@ -1,4 +1,4 @@
-/* Capsule Online 0.30.80 — unified Skaz films and curated series, energy-conscious UI.
+/* Capsule Online 0.30.81 — unified Skaz films and curated series, energy-conscious UI.
  * Source credit: Skaz online/Lampac; community mirror used for reference:
  * https://github.com/voipoddsns/voipoddsns.github.io/blob/main/plugins/lampa_plugins/o.js
  * Third-party upstream licensing has not been established.
@@ -9,13 +9,13 @@ if(window.capsule_amedia_core_plugin){
   // Lampa cannot hot-swap an already registered video component. Without
   // this warning a cached old plugin silently continues to run.
   try{
-    if(window.__capsuleOnlineVersion!=='0.30.80' &&
+    if(window.__capsuleOnlineVersion!=='0.30.81' &&
        Lampa.Noty&&typeof Lampa.Noty.show==='function')
       Lampa.Noty.show('Capsule Online: для обновления полностью перезапустите Lampa');
   }catch(ignore){}
   return;
 }
-window.__capsuleOnlineVersion='0.30.80';
+window.__capsuleOnlineVersion='0.30.81';
 var dd = Lampa.Storage.get('skazonline_servers') == true ? 'cf' : '';
 var vybor = [3,4,5,7].map(function(number){
   return 'https://online' + dd + number + '.skaz.tv/';
@@ -3360,7 +3360,11 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           window.console.log('[Capsule Online]',message);
       }catch(ignored){}
     }
-    function alive(){return !job.closed&&capsuleFilmJob===job;}
+    function alive(){
+      if(job.closed||capsuleFilmJob!==job)return false;
+      if(nativeFilmActivity&&Lampa.Activity.active()!==nativeFilmActivity){job.close();return false;}
+      return true;
+    }
     // Progress follows completed work, not a continuously running timer.
     var notice=null,arc=null,percent=0;
     var nativeFilmActivity=window.CinemaNative&&window.CinemaNative.onlineVersion===1&&Lampa.Activity&&Lampa.Activity.active?Lampa.Activity.active():null;
@@ -4469,7 +4473,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
         var saved=!!csoDownloads.findLocal(movie,season,n),pending=!!csoDownloads.present(movie,season,n),picked=!!(dlSeasons[season]||dlSelected[dlKey(item)]);
         var voice=String(item.voice_name||item.translate_voice||choice.voice_name||''),quality=String(typeof item.quality==='string'?item.quality:'');
         var value=[saved?'Загружено':download&&pending?'В очереди':'',quality,voice,m.runtime?m.runtime+' мин':''].filter(Boolean).join(' · ');
-        entries.push({key:key,title:(season?n+'. ':'')+String(item.title||item.text||m.name||'Серия '+n),value:value,description:String(m.overview||''),art:posterThumbUrl(item.__csoPlaylistArtwork||m.still_path||item.still_path)||episodePoster(),progress:download?(saved?100:-1):Number(item.timeline&&item.timeline.percent)||0,selected:download?picked:false,disabled:download&&(pending||!!dlBatch),
+        var episodeTitle=String(item.title||item.text||m.name||'Серия '+n).trim();
+        if(season&&genericEpisodeName(episodeTitle))episodeTitle='Серия '+n;
+        else if(season&&!/^\d+\s*[.·—-]/.test(episodeTitle))episodeTitle=n+'. '+episodeTitle;
+        entries.push({key:key,title:episodeTitle,value:value,description:String(m.overview||''),art:posterThumbUrl(item.__csoPlaylistArtwork||m.still_path||item.still_path)||episodePoster(),progress:download?(saved?100:-1):Number(item.timeline&&item.timeline.percent)||0,selected:download?picked:false,disabled:download&&(pending||!!dlBatch),
           run:function(){if(!download&&movie.id)Lampa.Favorite.add('history',movie,100);if(nativeParams.onEnter)nativeParams.onEnter(item,null,{});},
           long:download?null:function(){Lampa.Select.show({title:'Действия',items:[{title:'Отметить просмотренным',key:'mark'},{title:'Снять отметку',key:'unmark'},{title:'Сбросить позицию',key:'timeclear'}],onBack:function(){Lampa.Controller.toggle('content');},onSelect:function(a){if(a&&['mark','unmark','timeclear'].includes(a.key)&&typeof item[a.key]==='function')item[a.key]();Lampa.Controller.toggle('content');nativeRefresh();}});}
         });
@@ -8405,7 +8412,10 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
           var chosenPlayer=requestedPlayer;
           requestedPlayer='';
           if(!object.cso_download_mode&&csoDownloads.playLocal(object.movie,item.season,item.episode))return;
+          var launchRevision=requestRevision;
+          function canLaunch(){return !nativeSurface||(!_this5.__csoDead&&Lampa.Activity.active().activity===_this5.activity&&requestRevision===launchRevision);}
           _this5.getFileUrl(item, function(json, json_call) {
+            if(!canLaunch())return;
             if (json && json.url) {
               var playlist = [];
               var mode=String(chosenPlayer||Lampa.Storage.field('player')||'inner');
@@ -8498,7 +8508,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
                 playlist.push(first);
               }
               function launch(ready){
-                if(!ready||!ready.length)return;
+                if(!canLaunch()||!ready||!ready.length)return;
                 if(item.season&&externalPlaylist){
                   // Image metadata may arrive while signed streams resolve.
                   // Refresh the Android playlist before serializing it.
@@ -11319,7 +11329,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
     window.capsule_amedia_core_plugin = true;
     var manifst = {
       type: 'video',
-      version: '0.30.80',
+      version: '0.30.81',
       name: 'Capsule Online · Skaz',
       description: 'Плагин для просмотра онлайн сериалов и фильмов',
       component: 'capsuleamedia',
@@ -11779,7 +11789,7 @@ window.rch_nws[hostkey].Registry = function RchRegistry(client, startConnection)
 })();
 /* CAPSULE AUTOPICK MODULE START */
 /*
- * Capsule Online for Lampa 0.30.80
+ * Capsule Online for Lampa 0.30.81
  * Single Skaz transport for both films and series; automatic matching and source selection.
  *
  * Contains the source adapter and automation without loading another plugin.
